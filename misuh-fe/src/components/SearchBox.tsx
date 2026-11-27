@@ -50,7 +50,7 @@ export function SearchBox() {
           e.preventDefault();
           go(q);
         }}
-        className="flex h-7 items-center rounded-[4px] bg-surface pl-3 pr-1 focus-within:outline focus-within:outline-[1.5px] focus-within:outline-offset-2 focus-within:outline-white"
+        className="flex h-9 items-center rounded-full bg-surface px-3 focus-within:outline focus-within:outline-[1.5px] focus-within:outline-offset-2 focus-within:outline-white"
       >
         <label htmlFor="search" className="sr-only">
           Search misuh and users
@@ -92,8 +92,8 @@ export function SearchBox() {
 
       {open && (
         <>
-          <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-x-0 bottom-0 top-[52px] z-20" aria-hidden="true" onMouseDown={() => setOpen(false)} />
-          <div id="search-suggestions" className="hairline absolute left-0 right-0 top-[40px] z-30 overflow-hidden rounded-[4px] bg-elevated">
+          <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-x-0 bottom-0 top-[56px] z-20" aria-hidden="true" onMouseDown={() => setOpen(false)} />
+          <div id="search-suggestions" className="hairline absolute left-0 right-0 top-[44px] z-30 overflow-hidden rounded-[8px] bg-elevated shadow-2xl">
             {!q.trim() &&
               s.user &&
               s.recent.map((r) => (

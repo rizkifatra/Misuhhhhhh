@@ -155,16 +155,16 @@ export function PostCard({ post, expanded = false, selected = false }: { post: P
   const author = s.usersById[post.authorId];
   const isMe = post.authorId === ME_ID && !!s.user;
   return (
-    <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3 p-3 ${selected ? "bg-surface" : ""}`}>
+    <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3.5 p-4 transition-colors ${selected ? "bg-surface" : "hover:bg-surface/40"}`}>
       <Avatar />
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1 whitespace-nowrap lowercase">
-            <h2 id={`a-${post.id}`} className="truncate font-semibold">
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5 whitespace-nowrap lowercase">
+            <h2 id={`a-${post.id}`} className="truncate font-semibold tracking-tight">
               {author?.username}
               {isMe && <span className="sr-only"> (you)</span>}
             </h2>
-            <span className="text-ink-muted">
+            <span className="text-[13px] text-ink-muted">
               <span className="sr-only">posted </span>
               <time dateTime={new Date(post.createdAt).toISOString()} suppressHydrationWarning>{relativeTime(post.createdAt)}</time>
             </span>
@@ -173,10 +173,10 @@ export function PostCard({ post, expanded = false, selected = false }: { post: P
             )}
           </div>
           {expanded ? (
-            <p className="whitespace-pre-wrap break-words lowercase">{post.body}</p>
+            <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed lowercase text-ink/95">{post.body}</p>
           ) : (
             <button type="button" onClick={() => open(post.id)} className="-mx-1 rounded-[4px] px-1 text-left lowercase hover:text-ink-soft">
-              <span className="line-clamp-2 break-words">{post.body}</span>
+              <span className="line-clamp-2 break-words text-[15px] leading-relaxed text-ink/95">{post.body}</span>
               <span className="sr-only">. Open misuh</span>
             </button>
           )}

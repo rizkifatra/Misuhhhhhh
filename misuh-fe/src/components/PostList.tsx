@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import type { Post } from "@/lib/types";
 
 export function ListFrame({ children }: { children: React.ReactNode }) {
-  return <div className="hairline min-h-[calc(100dvh-140px)] overflow-hidden rounded-[4px]">{children}</div>;
+  return <div className="hairline min-h-[calc(100dvh-140px)] overflow-hidden rounded-[8px] bg-elevated/40 backdrop-blur-xs">{children}</div>;
 }
 
 export function PostList({ posts, empty }: { posts: Post[]; empty: React.ReactNode }) {

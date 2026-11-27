@@ -14,6 +14,8 @@
   --color-inverse: #101010;
   --radius-ui: 4px;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --text-base: 14px;
+  --text-base--line-height: 22px;
 }
 
 html {
@@ -29,8 +31,8 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 22px;
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
 }

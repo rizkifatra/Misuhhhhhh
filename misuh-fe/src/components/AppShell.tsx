@@ -57,9 +57,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
 
-      {/* Fixed header */}
-      <header className="fixed inset-x-0 top-0 z-30 bg-base">
-        <div className="mx-auto grid h-[52px] max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:gap-5 md:px-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
+      <header className="fixed inset-x-0 top-0 z-30 border-b-[0.5px] border-line/60 bg-base/90 backdrop-blur-md">
+        <div className="mx-auto grid h-[56px] max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:gap-5 md:px-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
           <Link href="/" className="flex h-11 items-center rounded-[4px] md:h-9 md:px-3" aria-label="MISUH! home">
             <Logo />
           </Link>
@@ -74,11 +73,11 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[1440px] px-4 pt-[52px] md:px-10">
+      <div className="mx-auto w-full max-w-[1440px] px-4 pt-[56px] md:px-10">
         <div className="relative grid gap-5 pb-24 pt-3 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:pb-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
           {/* Column 1: fixed sidebar / guest panel */}
           <aside className="relative hidden md:block">
-            <div className="fixed top-[52px] z-30 h-[calc(100dvh-52px)]">
+            <div className="fixed top-[56px] z-30 h-[calc(100dvh-56px)]">
               {guest ? (
                 <div className="hidden h-full flex-col justify-center pb-24 xl:flex">
                   <GuestPanel />
@@ -105,7 +104,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           {!wide && (
             <div className="hidden xl:block">
               {postId && isXl && (
-                <div className="fixed top-[52px] h-[calc(100dvh-52px)] overflow-y-auto">
+                <div className="fixed top-[56px] h-[calc(100dvh-56px)] overflow-y-auto">
                   <div className="flex flex-col gap-2 pt-3">
                     <DetailPanel postId={postId} />
                     <button type="button" onClick={closeDetail} className="flex h-8 items-center gap-2 self-end rounded-[4px] px-2 text-ink-muted hover:bg-surface hover:text-ink">
