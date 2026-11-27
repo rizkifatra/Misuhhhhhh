@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/* Tokens from Figma "UI" page. Muted text is #888 instead of Figma #777:
+   #777 on #101010 is 4.25:1 and fails WCAG AA for 12px text. Icons keep #777 (non-text, 3:1). */
+@theme {
+  --color-base: #101010;
+  --color-surface: #151515;
+  --color-elevated: #181818;
+  --color-line: #1e1e1e;
+  --color-line-strong: #393939;
+  --color-ink: #ffffff;
+  --color-ink-soft: #cccccc;
+  --color-ink-muted: #888888;
+  --color-inverse: #101010;
+  --radius-ui: 4px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html {
+  background: var(--color-base);
+  color: var(--color-ink);
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+@layer base {
+a[href], button, summary, select, label[for],
+[role="button"], [role="tab"], [role="menuitem"], [role="option"],
+input[type="checkbox"] {
+  cursor: pointer;
+}
+:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+
+:focus-visible {
+  outline: 1.5px solid #ffffff;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+}
+
+/* Hairline from Figma (0.5px #1e1e1e). */
+.hairline { border: 0.5px solid var(--color-line); }
+.hairline-t { border-top: 0.5px solid var(--color-line); }
+.hairline-b { border-bottom: 0.5px solid var(--color-line); }
+
+/* Touch targets: 32px with a mouse, 44px on touch screens (R-03). */
+.tap { min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+@media (pointer: coarse) {
+  .tap { min-width: 44px; min-height: 44px; }
+}
+
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes shimmer { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.skeleton { background: var(--color-line); border-radius: 4px; animation: shimmer 1.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
