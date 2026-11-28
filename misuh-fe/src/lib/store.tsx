@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { DevState, Draft, Interaction, InteractionKind, Post, Toast, ToastIcon, User } from "./types";
-import { ME_ID, SEED_INTERACTIONS, SEED_MY_POSTS, SEED_POSTS, SEED_RECENT, USERS, generateUsername } from "./mock-data";
+import { apiFetch } from "./api";
+import { sendEmailCode, signInWithGoogle, supabase, verifyEmailCode } from "./auth";
+import { ME_ID } from "./mock-data";
 
 export const MAX_LEN = 500;
 
@@ -25,11 +27,14 @@ export function validatePost(body: string): PostError | null {
 type Store = {
   user: User | null;
   pendingEmail: string | null;
+  authBusy: boolean;
   usersById: Record<string, User>;
   posts: Post[];
   interactions: Interaction[];
   drafts: Draft[];
   notInterested: Set<string>;
+  /** Users the viewer marked Not interested: their posts leave Home and Search. */
+  mutedUsers: Set<string>;
   recent: string[];
   toasts: Toast[];
   devState: DevState;
@@ -37,11 +42,20 @@ type Store = {
   gateOpen: boolean;
   composer: { open: boolean; draftId: string | null; text: string };
 
-  startEmail: (email: string) => void;
+  startEmail: (email: string) => Promise<void>;
+  verifyEmail: (code: string) => Promise<void>;
+  googleSignIn: () => Promise<void>;
   cancelEmail: () => void;
-  signIn: (username: string) => void;
-  signOut: () => void;
-  shuffleName: () => string;
+  signIn: () => void;
+  /** Post sign-in logo animation (Figma prototype 137:4327). `from` is where the "Welcome to" logo was. */
+  intro: { from: { x: number; y: number; w: number; h: number } | null } | null;
+  /** Called by the intro once the screen is covered: the session actually starts here. */
+  commitSignIn: () => Promise<void>;
+  endIntro: () => void;
+  /** showGate: blur the feed behind the sign-in panel (desktop, as in Figma "After Click - Log out"). */
+  signOut: (opts?: { showGate?: boolean }) => void;
+  refreshing: boolean;
+  refreshHome: () => void;
 
   requireAuth: (fn: () => void) => void;
   closeGate: () => void;
@@ -51,9 +65,13 @@ type Store = {
   toggle: (postId: string, kind: "laugh" | "save") => void;
   share: (postId: string) => void;
   markNotInterested: (postId: string) => void;
+  undoNotInterested: (postId: string) => void;
   setHidden: (postId: string, hidden: boolean) => void;
   deletePost: (postId: string) => void;
   report: (postId: string) => void;
+  muteUser: (userId: string) => void;
+  unmuteUser: (userId: string) => void;
+  reportUser: (userId: string) => void;
 
   openComposer: (draft?: Draft) => void;
   setComposerText: (text: string) => void;
@@ -74,26 +92,105 @@ const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
-  const [posts, setPosts] = useState<Post[]>([...SEED_MY_POSTS, ...SEED_POSTS]);
-  const [interactions, setInteractions] = useState<Interaction[]>(SEED_INTERACTIONS);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notInterested, setNotInterested] = useState<Set<string>>(new Set());
-  const [recent, setRecent] = useState<string[]>(SEED_RECENT);
+  const [mutedUsers, setMutedUsers] = useState<Set<string>>(new Set());
+  const [recent, setRecent] = useState<string[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [devState, setDevState] = useState<DevState>("normal");
   const [failNextPost, setFailNextPost] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [composer, setComposer] = useState({ open: false, draftId: null as string | null, text: "" });
+  const [refreshing, setRefreshing] = useState(false);
+  const [intro, setIntro] = useState<Store["intro"]>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      const session = data.session;
+      if (session) {
+        setAuthToken(session.access_token);
+        setUser({ id: session.user.id, username: session.user.user_metadata.username ?? session.user.email?.split("@")[0] ?? "pengguna" });
+      }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthToken(session?.access_token ?? null);
+      setUser(session ? { id: session.user.id, username: session.user.user_metadata.username ?? session.user.email?.split("@")[0] ?? "pengguna" } : null);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const loadPosts = useCallback(async () => {
+    setDevState("loading");
+    try {
+      const data = await apiFetch<Post[]>("/api/posts");
+      const list = data.map((post) => ({ ...post, createdAt: Number(post.createdAt) }));
+      setPosts(list);
+      setDevState(list.length ? "normal" : "empty");
+    } catch {
+      setDevState("offline");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPosts();
+  }, [loadPosts]);
   const toastId = useRef(0);
 
   const usersById = useMemo(() => {
     const map: Record<string, User> = {};
-    for (const u of USERS) map[u.id] = u;
+    for (const post of posts) if (post.author) map[post.authorId] = post.author;
     if (user) map[ME_ID] = user;
     else map[ME_ID] = { id: ME_ID, username: "pengguna misuh" };
     return map;
-  }, [user]);
+  }, [posts, user]);
+
+  const startEmail = async (email: string) => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await sendEmailCode(email);
+      setPendingEmail(email);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Couldn't send verification code.", "alert");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const verifyEmail = async (code: string) => {
+    if (authBusy || !pendingEmail || pendingEmail === "google") return;
+    setAuthBusy(true);
+    try {
+      await verifyEmailCode(pendingEmail, code);
+      setPendingEmail(null);
+      setGateOpen(false);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Invalid or expired verification code.", "alert");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const googleSignIn = async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (error) {
+      setAuthBusy(false);
+      toast(error instanceof Error ? error.message : "Couldn't start Google sign-in.", "alert");
+    }
+  };
+
+  const commitSignIn = async () => {
+    setIntro(null);
+  };
 
   const toast = useCallback((text: string, icon: ToastIcon = "check") => {
     const id = ++toastId.current;
@@ -110,19 +207,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const has = useCallback(
-    (postId: string, kind: InteractionKind) => !!user && interactions.some((i) => i.postId === postId && i.kind === kind && i.userId === ME_ID),
+    (postId: string, kind: InteractionKind) => !!user && interactions.some((i) => i.postId === postId && i.kind === kind && i.userId === user.id),
     [interactions, user],
   );
-  const count = useCallback((postId: string, kind: InteractionKind) => interactions.filter((i) => i.postId === postId && i.kind === kind).length, [interactions]);
+  const count = useCallback((postId: string, kind: InteractionKind) => {
+    const post = posts.find((item) => item.id === postId);
+    const total = kind === "laugh" ? post?.laughs : kind === "share" ? post?.shares : post?.saves;
+    return total ?? interactions.filter((i) => i.postId === postId && i.kind === kind).length;
+  }, [interactions, posts]);
 
   const store: Store = {
     user,
     pendingEmail,
+    authBusy,
     usersById,
     posts,
     interactions,
     drafts,
     notInterested,
+    mutedUsers,
     recent,
     toasts,
     devState,
@@ -132,16 +235,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     startEmail: (email) => setPendingEmail(email),
     cancelEmail: () => setPendingEmail(null),
-    signIn: (username) => {
-      setUser({ id: ME_ID, username });
-      setPendingEmail(null);
-      setGateOpen(false);
+    signIn: () => {
+      if (intro) return;
+      // Play the logo animation from the visible "Welcome to MISUH!" logo; the intro commits the sign-in
+      // once the guest screen is covered. Reduced motion signs in straight away.
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const el = Array.from(document.querySelectorAll<HTMLElement>("[data-brand-logo]")).find((e) => e.getBoundingClientRect().width > 0);
+        const r = el?.getBoundingClientRect();
+        setIntro({ from: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null });
+        return;
+      }
+      commitSignIn();
     },
-    signOut: () => {
+    commitSignIn,
+    signOut: (opts) => {
       setUser(null);
       setComposer({ open: false, draftId: null, text: "" });
+      setGateOpen(!!opts?.showGate);
+      toast("You’re now logged out", "logout");
     },
-    shuffleName: () => generateUsername(),
+    intro,
+    endIntro: () => setIntro(null),
+    refreshing,
+    // Prototype: data is in memory, so a full page reload would sign the user out.
+    // Simulate the refresh with a short loading state instead.
+    refreshHome: () => {
+      setRefreshing(true);
+      void loadPosts().finally(() => setRefreshing(false));
+    },
 
     requireAuth,
     closeGate: () => setGateOpen(false),
@@ -149,22 +270,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     has,
     count,
     toggle: (postId, kind) =>
-      requireAuth(() =>
-        setInteractions((list) =>
-          list.some((i) => i.postId === postId && i.kind === kind && i.userId === ME_ID)
-            ? list.filter((i) => !(i.postId === postId && i.kind === kind && i.userId === ME_ID))
-            : [...list, { postId, kind, userId: ME_ID, at: Date.now() }],
-        ),
-      ),
-    share: (postId) =>
-      setInteractions((list) =>
-        list.some((i) => i.postId === postId && i.kind === "share" && i.userId === ME_ID) ? list : [...list, { postId, kind: "share", userId: ME_ID, at: Date.now() }],
-      ),
+      requireAuth(() => {
+        void apiFetch<{ laughCount: number; saveCount: number; active: boolean }>(`/api/posts/${postId}/interact`, {
+          method: "POST",
+          body: JSON.stringify({ kind }),
+        }).then((result) => {
+          setInteractions((list) => {
+            const without = list.filter((i) => !(i.postId === postId && i.kind === kind && i.userId === ME_ID));
+            return result.active ? [...without, { postId, kind, userId: ME_ID, at: Date.now() }] : without;
+          });
+          setPosts((list) => list.map((p) => p.id !== postId ? p : {
+            ...p,
+            laughs: kind === "laugh" ? result.laughCount : p.laughs,
+            saves: kind === "save" ? result.saveCount : p.saves,
+          }));
+        }).catch(() => toast("Couldn't update reaction", "alert"));
+      }),
+    share: (postId) => {
+      void apiFetch<{ shares: number }>(`/api/posts/${postId}/share`, { method: "POST" })
+        .then(({ shares }) => {
+          setPosts((list) => list.map((p) => p.id === postId ? { ...p, shares } : p));
+          setInteractions((list) => [...list, { postId, kind: "share", userId: ME_ID, at: Date.now() }]);
+        })
+        .catch(() => toast("Couldn't record share", "alert"));
+    },
     markNotInterested: (postId) =>
       requireAuth(() => {
         setNotInterested((s) => new Set(s).add(postId));
         toast("Post has been hidden", "eye");
       }),
+    undoNotInterested: (postId) => {
+      setNotInterested((s) => {
+        const next = new Set(s);
+        next.delete(postId);
+        return next;
+      });
+      toast("Post is visible again", "check");
+    },
     setHidden: (postId, hidden) => {
       setPosts((ps) => ps.map((p) => (p.id === postId ? { ...p, status: hidden ? "hidden_by_owner" : "published" } : p)));
       toast(hidden ? "Post has been hidden" : "Post is visible again", hidden ? "eye" : "check");
@@ -175,6 +317,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toast("Post has been deleted", "trash");
     },
     report: () => toast("Report sent. We'll review it", "flag"),
+    muteUser: (userId) =>
+      requireAuth(() => {
+        setMutedUsers((s) => new Set(s).add(userId));
+        toast("Posts from this user are hidden", "eye");
+      }),
+    unmuteUser: (userId) => {
+      setMutedUsers((s) => {
+        const next = new Set(s);
+        next.delete(userId);
+        return next;
+      });
+      toast("Posts from this user are visible again", "check");
+    },
+    reportUser: () => toast("Report sent. We'll review it", "flag"),
 
     openComposer: (draft) => requireAuth(() => setComposer({ open: true, draftId: draft?.id ?? null, text: draft?.body ?? "" })),
     setComposerText: (text) => setComposer((c) => ({ ...c, text })),
@@ -186,25 +342,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setFailNextPost(false);
         return "network";
       }
-      const p: Post = { id: `n${Date.now()}`, authorId: ME_ID, body: composer.text.trim(), createdAt: Date.now(), status: "published" };
-      setPosts((ps) => [p, ...ps]);
-      if (composer.draftId) setDrafts((ds) => ds.filter((d) => d.id !== composer.draftId));
-      setComposer({ open: false, draftId: null, text: "" });
-      toast("Misuh created", "check");
+      void apiFetch<Post>("/api/posts", { method: "POST", body: JSON.stringify({ body: composer.text.trim() }) })
+        .then((p) => {
+          setPosts((ps) => [p, ...ps]);
+          if (composer.draftId) setDrafts((ds) => ds.filter((d) => d.id !== composer.draftId));
+          setComposer({ open: false, draftId: null, text: "" });
+          toast("Misuh created", "check");
+        })
+        .catch(() => toast("Couldn't create misuh", "alert"));
       return null;
     },
     saveDraft: () => {
       const text = composer.text;
-      setDrafts((ds) => {
-        if (composer.draftId) return ds.map((d) => (d.id === composer.draftId ? { ...d, body: text, updatedAt: Date.now() } : d));
-        return [{ id: `d${Date.now()}`, body: text, updatedAt: Date.now() }, ...ds];
-      });
-      setComposer({ open: false, draftId: null, text: "" });
-      toast("Misuh drafted", "file");
+      void apiFetch<Draft>("/api/drafts", { method: "POST", body: JSON.stringify({ id: composer.draftId ?? "", body: text }) })
+        .then((draft) => {
+          setDrafts((ds) => [draft, ...ds.filter((item) => item.id !== draft.id)]);
+          setComposer({ open: false, draftId: null, text: "" });
+          toast("Misuh drafted", "file");
+        })
+        .catch(() => toast("Couldn't save draft", "alert"));
     },
     deleteDraft: (id) => {
-      setDrafts((ds) => ds.filter((d) => d.id !== id));
-      toast("Draft has been deleted", "trash");
+      void apiFetch(`/api/drafts/${id}`, { method: "DELETE" })
+        .then(() => {
+          setDrafts((ds) => ds.filter((d) => d.id !== id));
+          toast("Draft has been deleted", "trash");
+        })
+        .catch(() => toast("Couldn't delete draft", "alert"));
     },
 
     addRecent: (q) => setRecent((r) => [q, ...r.filter((x) => x !== q)].slice(0, 10)),
@@ -226,6 +390,6 @@ export function useStore() {
 
 /** Posts visible to the public feed for the current viewer. */
 export function useFeed() {
-  const { posts, notInterested } = useStore();
-  return posts.filter((p) => p.status === "published" && !notInterested.has(p.id)).sort((a, b) => b.createdAt - a.createdAt);
+  const { posts, notInterested, mutedUsers } = useStore();
+  return posts.filter((p) => p.status === "published" && !notInterested.has(p.id) && !mutedUsers.has(p.authorId)).sort((a, b) => b.createdAt - a.createdAt);
 }

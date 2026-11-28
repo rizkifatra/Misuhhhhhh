@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Composer } from "./Composer";
 import { DetailPanel } from "./DetailPanel";
 import { DevPanel } from "./DevPanel";
@@ -12,8 +12,10 @@ import { GuestPanel } from "./GuestPanel";
 import { Icon, Logo } from "./Icon";
 import { MobileNav } from "./MobileNav";
 import { SearchBox } from "./SearchBox";
+import { SignInIntro } from "./SignInIntro";
 import { Sidebar } from "./Sidebar";
 import { useStore } from "@/lib/store";
+import { markView } from "@/lib/nav-history";
 
 function useIsXl() {
   const [xl, setXl] = useState(false);
@@ -27,15 +29,65 @@ function useIsXl() {
   return xl;
 }
 
+// Width of an element, kept in sync on resize. Used to size fixed panels to their grid column.
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState<number>();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+// True while the element's content is taller than the element itself (it can scroll).
+function useOverflows<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    // Content changes (another post, a list opened) resize the children, not the box.
+    const mo = new MutationObserver(() => {
+      ro.disconnect();
+      ro.observe(el);
+      Array.from(el.children).forEach((c) => ro.observe(c));
+      check();
+    });
+    mo.observe(el, { childList: true, subtree: true });
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    check();
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, []);
+  return [ref, overflows] as const;
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   const s = useStore();
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
   const isXl = useIsXl();
+  const [detailCol, detailWidth] = useWidth<HTMLDivElement>();
+  const [detailBox, detailScrolls] = useOverflows<HTMLDivElement>();
   const postId = params.get("post");
-  const wide = pathname === "/legal";
   const guest = !s.user;
+  // Guest on /legal (desktop): the documents stay sharp, everything else is blurred and inert (Figma 105:2054).
+  const legalFocus = guest && pathname === "/legal" && isXl;
+
+  // One view per page change (query changes like ?post= or ?tab= do not count).
+  useEffect(() => {
+    markView();
+  }, [pathname]);
 
   useEffect(() => {
     if (!s.gateOpen) return;
@@ -43,6 +95,26 @@ function Shell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [s.gateOpen, s]);
+
+  // Desktop sign-in gate: the blurred feed must not scroll underneath (phones and tablets use a dialog, which locks scroll itself).
+  // scrollbar-gutter: stable keeps the scrollbar space, so locking does not shift the layout.
+  const gateLock = guest && s.gateOpen && isXl;
+  useEffect(() => {
+    if (!gateLock) return;
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = prev;
+    };
+  }, [gateLock]);
+
+  useEffect(() => {
+    if (!legalFocus) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && router.push("/");
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [legalFocus, router]);
 
   const closeDetail = () => {
     const p = new URLSearchParams(params.toString());
@@ -56,12 +128,34 @@ function Shell({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-[4px] focus:bg-white focus:px-3 focus:py-2 focus:text-inverse">
         Skip to content
       </a>
-
-      <header className="fixed inset-x-0 top-0 z-30 border-b-[0.5px] border-line/60 bg-base/90 backdrop-blur-md">
-        <div className="mx-auto grid h-[56px] max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:gap-5 md:px-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
-          <Link href="/" className="flex h-11 items-center rounded-[4px] md:h-9 md:px-3" aria-label="MISUH! home">
-            <Logo />
+      {/* --mobile-nav-h: space the phone bottom nav takes (signed in only), used by tab frames to fit the screen. */}
+      <div className={`mx-auto w-full max-w-[1440px] px-4 md:px-10 ${guest ? "" : "[--mobile-nav-h:calc(57px+env(safe-area-inset-bottom))]"}`}>
+        {/* Fixed (not sticky) so the header never moves, including on overscroll bounce. The spacer below keeps its height in the flow. */}
+        <header className="fixed inset-x-0 top-0 z-30 bg-base" inert={legalFocus}>
+          <div className="mx-auto grid h-[52px] w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:gap-5 md:px-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
+          {/* Guests on desktop see no header logo (Figma 78:8547): the brand is in the sign-in panel ("Welcome to MISUH!").
+              "invisible" keeps the column, so the search stays in place, and takes the link out of the tab order. */}
+          <Link
+            href="/"
+            className={`flex h-11 items-center rounded-[4px] md:h-9 md:px-3 ${guest ? "xl:invisible" : ""} ${s.intro ? "invisible" : ""}`}
+            aria-label="MISUH! home"
+            onClick={(e) => {
+              // Signed in: the logo refreshes the home feed. Guests just navigate home.
+              if (!s.user) return;
+              e.preventDefault();
+              if (s.refreshing) return;
+              if (pathname !== "/") router.push("/");
+              router.refresh();
+              window.scrollTo({ top: 0 });
+              s.refreshHome();
+            }}
+          >
+            {/* Resting tilt is 2deg; it swings to -2deg while the feed refreshes. */}
+            <Logo className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${s.refreshing ? "-rotate-2" : "rotate-2"}`} />
           </Link>
+          <p className="sr-only" aria-live="polite">
+            {s.refreshing ? "Refreshing misuh" : ""}
+          </p>
           <Suspense>
             <SearchBox />
           </Suspense>
@@ -70,62 +164,68 @@ function Shell({ children }: { children: React.ReactNode }) {
               Sign in
             </button>
           )}
-        </div>
-      </header>
+          </div>
+        </header>
+        <div className="h-[52px]" aria-hidden="true" />
 
-      <div className="mx-auto w-full max-w-[1440px] px-4 pt-[56px] md:px-10">
-        <div className="relative grid gap-5 pb-24 pt-3 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:pb-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
-          {/* Column 1: fixed sidebar / guest panel */}
-          <aside className="relative hidden md:block">
-            <div className="fixed top-[56px] z-30 h-[calc(100dvh-56px)]">
-              {guest ? (
-                <div className="hidden h-full flex-col justify-center pb-24 xl:flex">
-                  <GuestPanel />
+        <div className="shell-grid relative grid gap-5 pb-24 pt-3 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:pb-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
+          {/* Column 1: navigation, or the sign-in panel for guests */}
+          {/* Fixed (not sticky) so the nav never moves, even at the end of the feed. No left set: it keeps its column position. */}
+          <aside className="hidden md:block" inert={legalFocus}>
+            <div className={`fixed top-[64px] h-[calc(100dvh-76px)] ${guest && !legalFocus ? "z-50" : ""}`}>
+            {guest ? (
+              <div className="hidden h-full flex-col justify-center pb-24 xl:flex">
+                <GuestPanel />
+              </div>
+            ) : (
+              <>
+                <div className="hidden h-full xl:block">
+                  <Sidebar />
                 </div>
-              ) : (
-                <>
-                  <div className="hidden h-full xl:block">
-                    <Sidebar />
-                  </div>
-                  <div className="h-full xl:hidden">
-                    <Sidebar compact />
-                  </div>
-                </>
-              )}
+                <div className="h-full xl:hidden">
+                  <Sidebar compact />
+                </div>
+              </>
+            )}
             </div>
           </aside>
 
-          {/* Column 2 (and 3 for wide pages): scrollable feed */}
-          <main id="main" tabIndex={-1} className={`min-w-0 outline-none ${wide ? "xl:col-span-2" : ""}`}>
+          {/* Column 2 */}
+          <main id="main" tabIndex={-1} className={`min-w-0 outline-none ${legalFocus ? "relative z-50" : ""}`}>
             {children}
           </main>
 
-          {/* Column 3: fixed post detail on wide screens */}
-          {!wide && (
-            <div className="hidden xl:block">
-              {postId && isXl && (
-                <div className="fixed top-[56px] h-[calc(100dvh-56px)] overflow-y-auto">
-                  <div className="flex flex-col gap-2 pt-3">
-                    <DetailPanel postId={postId} />
-                    <button type="button" onClick={closeDetail} className="flex h-8 items-center gap-2 self-end rounded-[4px] px-2 text-ink-muted hover:bg-surface hover:text-ink">
-                      <span>Close detail</span>
-                      <Icon name="close" />
-                    </button>
-                  </div>
-                </div>
-              )}
+          {/* Column 3: post detail on wide screens. Fixed like the sidebar, so it never moves with the feed.
+              The empty grid cell gives the panel its width. */}
+          <div ref={detailCol} className="hidden xl:block">
+            <div
+              ref={detailBox}
+              // Fits the screen: the wheel passes through and scrolls the feed.
+              // Taller than the screen: the panel scrolls itself and never hands the scroll to the feed.
+              className={`no-scrollbar fixed top-[64px] max-h-[calc(100dvh-76px)] ${detailScrolls ? "overflow-y-auto overscroll-contain" : "overflow-hidden"}`}
+              style={{ width: detailWidth }}
+            >
+              {postId && isXl && <DetailPanel postId={postId} onClose={closeDetail} />}
             </div>
+          </div>
+
+          {/* Sign-in gate (desktop): blur the feed, focus the email field */}
+          {guest && s.gateOpen && isXl && (
+            <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-0 z-40 hidden xl:block" onClick={() => s.closeGate()} aria-hidden="true" />
           )}
 
-          {/* Guest blur: always blur feed columns for unauthenticated users */}
-          {guest && isXl && (
-            <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 absolute inset-y-0 right-0 z-20 hidden rounded-[4px] xl:block" style={{ left: "calc((100% - 40px) / 3 + 20px)" }} aria-hidden="true" />
+          {/* Guest on Legal (desktop): blur the shell; clicking the blur goes back home. The top band blurs text scrolling under the header. */}
+          {legalFocus && (
+            <>
+              <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-0 z-40" onClick={() => router.push("/")} aria-hidden="true" />
+              <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-x-0 top-0 z-[60] h-[64px]" onClick={() => router.push("/")} aria-hidden="true" />
+            </>
           )}
         </div>
       </div>
 
       <p className="sr-only" aria-live="assertive">
-        {guest ? "Sign in to laugh, share, save or post." : ""}
+        {guest && s.gateOpen ? "Sign in to laugh, share, save or post." : ""}
       </p>
 
       {/* Sign-in gate (tablet and phone) */}
@@ -146,6 +246,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       {!guest && <MobileNav />}
       <Composer />
       <Toasts />
+      <SignInIntro />
       <DevPanel />
     </>
   );

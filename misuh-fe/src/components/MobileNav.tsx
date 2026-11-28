@@ -2,15 +2,16 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "./Icon";
 import { useStore } from "@/lib/store";
+import { PROTOTYPE_CONTROLS, openPrototypeControls } from "./DevPanel";
 
+// Laughed, Shared and Saved are tabs inside Yours; Log out is in the Yours menu.
 const SHEET = [
-  { href: "/laughed", label: "Laughed", icon: "laughed" },
-  { href: "/shared", label: "Shared", icon: "shared" },
   { href: "/drafts", label: "Draft", icon: "draft" },
+  { href: "/hidden", label: "Hidden", icon: "hidden" },
   { href: "/legal", label: "Legal", icon: "legal" },
 ];
 
@@ -27,7 +28,6 @@ function Tab({ href, label, icon }: { href: string; label: string; icon: string 
 // Phone navigation (proposal, not in Figma): bottom bar with the primary destinations.
 export function MobileNav() {
   const s = useStore();
-  const router = useRouter();
   const pathname = usePathname();
   const [more, setMore] = useState(false);
   const moreActive = SHEET.some((x) => x.href === pathname);
@@ -41,7 +41,6 @@ export function MobileNav() {
             <Icon name="plus" />
           </span>
         </button>
-        <Tab href="/saved" label="Saved" icon="saved" />
         <button
           type="button"
           onClick={() => setMore(true)}
@@ -57,7 +56,7 @@ export function MobileNav() {
           <Dialog.Overlay className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-0 z-40" />
           <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 rounded-t-[4px] bg-elevated px-2 pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
             <Dialog.Title className="sr-only">More</Dialog.Title>
-            <Dialog.Description className="sr-only">More pages and account</Dialog.Description>
+            <Dialog.Description className="sr-only">More pages</Dialog.Description>
             <ul className="flex flex-col">
               {SHEET.map((x) => (
                 <li key={x.href}>
@@ -67,21 +66,20 @@ export function MobileNav() {
                   </Link>
                 </li>
               ))}
-              <li className="hairline-t mt-1 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMore(false);
-                    s.signOut();
-                    router.push("/");
-                  }}
-                  className="flex h-11 w-full items-center gap-3 rounded-[4px] px-3 hover:bg-surface"
-                >
-                  <Icon name="logout" />
-                  <span className="flex-1 text-left">Log out</span>
-                  <span className="truncate lowercase text-ink-muted">{s.user?.username}</span>
-                </button>
-              </li>
+              {PROTOTYPE_CONTROLS && (
+                <li className="hairline-t mt-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMore(false);
+                      openPrototypeControls();
+                    }}
+                    className="flex h-11 w-full items-center gap-3 rounded-[4px] px-3 text-left text-ink-muted hover:bg-surface"
+                  >
+                    Prototype controls
+                  </button>
+                </li>
+              )}
             </ul>
           </Dialog.Content>
         </Dialog.Portal>

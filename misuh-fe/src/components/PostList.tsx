@@ -7,13 +7,13 @@ import { useStore } from "@/lib/store";
 import type { Post } from "@/lib/types";
 
 export function ListFrame({ children }: { children: React.ReactNode }) {
-  return <div className="hairline min-h-[calc(100dvh-140px)] overflow-hidden rounded-[8px] bg-elevated/40 backdrop-blur-xs">{children}</div>;
+  return <div className="hairline min-h-[calc(100dvh-140px)] overflow-hidden rounded-[4px]">{children}</div>;
 }
 
 export function PostList({ posts, empty }: { posts: Post[]; empty: React.ReactNode }) {
   const s = useStore();
   const selected = useSearchParams().get("post");
-  if (s.devState === "loading") return <SkeletonList />;
+  if (s.devState === "loading" || s.refreshing) return <SkeletonList />;
   if (s.devState === "error" || s.devState === "offline") return <ErrorState offline={s.devState === "offline"} onRetry={() => s.setDevState("normal")} />;
   if (s.devState === "empty" || posts.length === 0) return <>{empty}</>;
   return (

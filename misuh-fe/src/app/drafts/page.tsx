@@ -20,7 +20,7 @@ export default function Drafts() {
       <ul>
         {s.drafts.map((d, i) => (
           <li key={d.id} className={`flex items-start gap-3 p-3 ${i ? "hairline-t" : ""}`}>
-            <Avatar />
+            <Avatar seed={s.user?.username} />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex items-center gap-1 lowercase">
                 <span className="font-semibold">{s.user?.username}</span>

@@ -24,6 +24,17 @@ func NewHandler(repo repository.Repository) *Handler {
 	return &Handler{repo: repo}
 }
 
+// DevLogin creates the local development user used by the frontend sign-in flow.
+func (h *Handler) DevLogin(w http.ResponseWriter, r *http.Request) {
+	const userID = middleware.DevDefaultID
+	user := &domain.User{ID: userID, Username: "anon_banana"}
+	if err := h.repo.SaveUser(user); err != nil {
+		response.Error(w, http.StatusInternalServerError, "Failed to create development user")
+		return
+	}
+	response.JSON(w, http.StatusOK, user)
+}
+
 // GetPosts returns published posts for the feed.
 func (h *Handler) GetPosts(w http.ResponseWriter, r *http.Request) {
 	posts, err := h.repo.GetAllPosts()
@@ -534,16 +545,4 @@ func (h *Handler) SetPostHidden(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, map[string]any{"id": id, "status": status})
-}
-
-// DevLogin sets up a fast development test user session.
-func (h *Handler) DevLogin(w http.ResponseWriter, r *http.Request) {
-	user := domain.User{
-		ID:        "u-me",
-		Username:  "anon_banana",
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
-	}
-	_ = h.repo.SaveUser(&user)
-	response.JSON(w, http.StatusOK, user)
 }

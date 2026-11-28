@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { DevState } from "@/lib/types";
 
@@ -12,12 +12,28 @@ const STATES: [DevState, string][] = [
   ["offline", "Offline"],
 ];
 
+// Shown in development, and in a preview build made with NEXT_PUBLIC_PROTOTYPE=1. Hidden in production.
+export const PROTOTYPE_CONTROLS = process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_PROTOTYPE === "1";
+
+const OPEN_EVENT = "misuh:prototype-controls";
+/** Opens the panel from elsewhere (the phone More sheet), since phones have no floating button. */
+export function openPrototypeControls() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
 // Prototype controls so every list state can be reviewed. Remove when real data is wired.
 export function DevPanel() {
   const s = useStore();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+  }, []);
+  if (!PROTOTYPE_CONTROLS) return null;
   return (
-    <div className="fixed bottom-[68px] right-3 z-40 flex flex-col items-end md:bottom-3">
+    // Phones: no floating button over the feed; the panel opens from More and closes with its own button.
+    <div className={`fixed bottom-[68px] right-3 z-40 flex-col items-end md:bottom-3 md:flex ${open ? "flex" : "hidden"}`}>
       {open && (
         <div id="proto-panel" className="hairline mb-2 flex w-[220px] flex-col gap-2 rounded-[4px] bg-elevated p-3">
           <p className="font-semibold">Prototype controls</p>

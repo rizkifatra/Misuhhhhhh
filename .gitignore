@@ -3,6 +3,15 @@
 .env.local
 *.env
 
+# Build output and dependencies
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+
 # Binaries
 bin/
 *.exe

@@ -4,7 +4,10 @@ import { StoreProvider } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "MISUH! Let it out",
+  // Home (and the sign-in gate on it) is "MISUH!"; every other page is "<page> • MISUH!".
+  title: { default: "MISUH!", template: "%s • MISUH!" },
+  applicationName: "MISUH!",
+  appleWebApp: { title: "MISUH!", statusBarStyle: "black-translucent" },
   description: "Let your thoughts out, without worrying what others think.",
   robots: { index: false },
 };

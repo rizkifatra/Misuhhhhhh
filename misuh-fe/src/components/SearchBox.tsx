@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Icon } from "./Icon";
 import { useStore } from "@/lib/store";
 import { USERS } from "@/lib/mock-data";
+import { profileHref } from "@/lib/profile";
 
 export function SearchBox() {
   const s = useStore();
@@ -50,7 +51,7 @@ export function SearchBox() {
           e.preventDefault();
           go(q);
         }}
-        className="flex h-9 items-center rounded-full bg-surface px-3 focus-within:outline focus-within:outline-[1.5px] focus-within:outline-offset-2 focus-within:outline-white"
+        className="flex h-7 items-center rounded-[4px] bg-surface pl-3 pr-1 focus-within:outline focus-within:outline-[1.5px] focus-within:outline-offset-2 focus-within:outline-white"
       >
         <label htmlFor="search" className="sr-only">
           Search misuh and users
@@ -62,12 +63,24 @@ export function SearchBox() {
           autoComplete="off"
           value={q}
           placeholder="Search"
-          onFocus={() => setOpen(true)}
+          // Guests: search needs sign-in. Clicking or typing opens the sign-in gate; tabbing past stays harmless.
+          readOnly={!s.user}
+          onPointerDown={(e) => {
+            if (s.user) return;
+            e.preventDefault();
+            s.requireAuth(() => {});
+          }}
+          onFocus={() => s.user && setOpen(true)}
           onChange={(e) => {
             setQ(e.target.value);
             setOpen(true);
           }}
           onKeyDown={(e) => {
+            if (!s.user && e.key !== "Tab" && e.key !== "Escape") {
+              e.preventDefault();
+              s.requireAuth(() => {});
+              return;
+            }
             if (e.key === "Escape") {
               setOpen(false);
               input.current?.blur();
@@ -92,8 +105,8 @@ export function SearchBox() {
 
       {open && (
         <>
-          <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-x-0 bottom-0 top-[56px] z-20" aria-hidden="true" onMouseDown={() => setOpen(false)} />
-          <div id="search-suggestions" className="hairline absolute left-0 right-0 top-[44px] z-30 overflow-hidden rounded-[8px] bg-elevated shadow-2xl">
+          <div className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-x-0 bottom-0 top-[52px] z-20" aria-hidden="true" onMouseDown={() => setOpen(false)} />
+          <div id="search-suggestions" className="hairline absolute left-0 right-0 top-[40px] z-30 overflow-hidden rounded-[4px] bg-elevated">
             {!q.trim() &&
               s.user &&
               s.recent.map((r) => (
@@ -115,10 +128,14 @@ export function SearchBox() {
               <button
                 key={u.id}
                 type="button"
-                onClick={() => go(u.username, "user")}
+                onClick={() => {
+                  // Picking a user opens their profile. Guests get the sign-in gate, like search itself.
+                  setOpen(false);
+                  s.requireAuth(() => router.push(profileHref(u.username)));
+                }}
                 className="hairline-b flex h-11 w-full items-center gap-3 px-3 text-left last:border-b-0 hover:bg-surface"
               >
-                <Avatar />
+                <Avatar seed={u.username} />
                 <span className="sr-only">User: </span>
                 <span className="font-semibold lowercase">{u.username}</span>
               </button>

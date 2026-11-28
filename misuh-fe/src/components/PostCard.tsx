@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Avatar, Icon } from "./Icon";
 import { ConfirmDialog, ReportDialog } from "./Dialogs";
 import { useStore } from "@/lib/store";
+import { ProfileLink } from "./ProfileLink";
 import { relativeTime } from "@/lib/mock-data";
 import { ME_ID } from "@/lib/mock-data";
 import type { Post } from "@/lib/types";
@@ -15,10 +16,16 @@ export function shareUrl(id: string) {
 }
 
 export function useOpenPost() {
+  const s = useStore();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   return (id: string) => {
+    // Guests: opening the detail needs sign-in (Figma 78:8547).
+    if (!s.user) {
+      s.requireAuth(() => {});
+      return;
+    }
     if (window.matchMedia("(min-width: 1280px)").matches && pathname !== "/m") {
       const p = new URLSearchParams(params.toString());
       p.set("post", id);
@@ -75,7 +82,7 @@ export function ActionBar({ post }: { post: Post }) {
   );
 }
 
-const itemCls =
+export const itemCls =
   "flex h-9 w-full items-center gap-3 px-3 text-[12px] outline-none data-[highlighted]:bg-surface rounded-[4px]";
 
 export function PostMenu({ post }: { post: Post }) {
@@ -91,6 +98,13 @@ export function PostMenu({ post }: { post: Post }) {
       s.toast("Couldn't copy. Try again", "alert");
     }
   };
+  if (!s.user) {
+    return (
+      <button type="button" onClick={() => s.requireAuth(() => {})} className="tap -m-1.5 rounded-[4px] hover:bg-surface" aria-label="More options">
+        <Icon name="dots" />
+      </button>
+    );
+  }
   return (
     <>
       <Menu.Root>
@@ -116,10 +130,17 @@ export function PostMenu({ post }: { post: Post }) {
               </>
             ) : (
               <>
-                <Menu.Item className={itemCls} onSelect={() => s.markNotInterested(post.id)}>
-                  <span className="flex-1">Not interested</span>
-                  <Icon name="eye-off" />
-                </Menu.Item>
+                {s.notInterested.has(post.id) ? (
+                  <Menu.Item className={itemCls} onSelect={() => s.undoNotInterested(post.id)}>
+                    <span className="flex-1">Unhide</span>
+                    <Icon name="eye" />
+                  </Menu.Item>
+                ) : (
+                  <Menu.Item className={itemCls} onSelect={() => s.markNotInterested(post.id)}>
+                    <span className="flex-1">Not interested</span>
+                    <Icon name="eye-off" />
+                  </Menu.Item>
+                )}
                 <Menu.Item className={itemCls} onSelect={() => s.requireAuth(() => setReport(true))}>
                   <span className="flex-1">Report</span>
                   <Icon name="flag" />
@@ -143,28 +164,32 @@ export function PostMenu({ post }: { post: Post }) {
   );
 }
 
+// No label for hidden_by_owner: those posts only appear on the Hidden page, which already says so.
 const STATUS_LABEL: Record<string, string> = {
-  hidden_by_owner: "Hidden",
   under_review: "Under review",
   removed: "Removed for breaking the rules",
 };
 
-export function PostCard({ post, expanded = false, selected = false }: { post: Post; expanded?: boolean; selected?: boolean }) {
+export function PostCard({ post, expanded = false, selected = false, onClose }: { post: Post; expanded?: boolean; selected?: boolean; onClose?: () => void }) {
   const s = useStore();
   const open = useOpenPost();
   const author = s.usersById[post.authorId];
   const isMe = post.authorId === ME_ID && !!s.user;
   return (
-    <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3.5 p-4 transition-colors ${selected ? "bg-surface" : "hover:bg-surface/40"}`}>
-      <Avatar />
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5 whitespace-nowrap lowercase">
-            <h2 id={`a-${post.id}`} className="truncate font-semibold tracking-tight">
-              {author?.username}
-              {isMe && <span className="sr-only"> (you)</span>}
+    <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3 p-3 ${selected ? "bg-surface" : ""}`}>
+      <ProfileLink userId={post.authorId} hiddenFromAT className="shrink-0 rounded-full">
+        <Avatar seed={author?.username} />
+      </ProfileLink>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-1 whitespace-nowrap lowercase">
+            <h2 id={`a-${post.id}`} className="truncate font-semibold">
+              <ProfileLink userId={post.authorId} className="rounded-[4px] hover:underline">
+                {author?.username}
+                {isMe && <span className="sr-only"> (you)</span>}
+              </ProfileLink>
             </h2>
-            <span className="text-[13px] text-ink-muted">
+            <span className="text-ink-muted">
               <span className="sr-only">posted </span>
               <time dateTime={new Date(post.createdAt).toISOString()} suppressHydrationWarning>{relativeTime(post.createdAt)}</time>
             </span>
@@ -173,18 +198,23 @@ export function PostCard({ post, expanded = false, selected = false }: { post: P
             )}
           </div>
           {expanded ? (
-            <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed lowercase text-ink/95">{post.body}</p>
+            <p className="whitespace-pre-wrap break-words lowercase">{post.body}</p>
           ) : (
             <button type="button" onClick={() => open(post.id)} className="-mx-1 rounded-[4px] px-1 text-left lowercase hover:text-ink-soft">
-              <span className="line-clamp-2 break-words text-[15px] leading-relaxed text-ink/95">{post.body}</span>
+              <span className="line-clamp-2 break-words">{post.body}</span>
               <span className="sr-only">. Open misuh</span>
             </button>
           )}
         </div>
         {post.status === "published" && <ActionBar post={post} />}
       </div>
-      <div className="self-start">
+      <div className="flex items-center gap-3 self-start">
         <PostMenu post={post} />
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close detail" className="tap -m-1.5 rounded-[4px] hover:bg-surface">
+            <Icon name="close" />
+          </button>
+        )}
       </div>
     </article>
   );

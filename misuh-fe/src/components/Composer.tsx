@@ -53,13 +53,13 @@ export function Composer() {
             </div>
             <Dialog.Description className="sr-only">Write a misuh. It is public and shown under your pseudonym.</Dialog.Description>
             <form
-              className="flex flex-1 items-start gap-3 border-t-[0.5px] border-line-strong pt-3 focus-within:border-ink-muted"
+              className="flex flex-1 items-start gap-3 border-t-[0.5px] border-line pt-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 submit();
               }}
             >
-              <Avatar self />
+              <Avatar seed={s.user?.username} />
               <div className="flex min-w-0 flex-1 flex-col gap-10">
                 <div className="flex flex-1 flex-col gap-1">
                   <label htmlFor="composer-text" className="font-semibold lowercase">

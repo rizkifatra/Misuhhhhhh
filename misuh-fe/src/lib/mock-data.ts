@@ -11,7 +11,7 @@ export function generateUsername(seed = Math.random()): string {
   return `${n} ${a} ${d}`;
 }
 
-export const ME_ID = "u-me";
+export const ME_ID = "00000000-0000-0000-0000-000000000001";
 
 export const USERS: User[] = [
   { id: "u1", username: "kucing oranye 482" },
@@ -72,7 +72,6 @@ export const SEED_INTERACTIONS: Interaction[] = [
 ];
 
 export const SEED_RECENT = ["meeting", "kos"];
-
 export function relativeTime(t: number, nowMs = Date.now()): string {
   const s = Math.max(0, Math.floor((nowMs - t) / 1000));
   if (s < 60) return "now";

@@ -75,7 +75,7 @@ export function PrimaryButton({ children, className = "", ...rest }: React.Butto
     <button
       type="button"
       {...rest}
-      className={`flex h-9 w-[220px] max-w-full items-center justify-center gap-3 rounded-[4px] bg-white px-3 text-[12px] font-semibold text-inverse hover:bg-ink-soft active:bg-[#aaaaaa] disabled:bg-[#3a3a3a] disabled:text-ink-muted ${className}`}
+      className={`flex h-9 w-[220px] max-w-full items-center justify-center gap-3 rounded-[4px] bg-white px-3 text-[12px] font-semibold text-inverse hover:bg-ink-soft active:bg-[#aaaaaa] disabled:opacity-50 disabled:hover:bg-white disabled:active:bg-white ${className}`}
     >
       {children}
     </button>

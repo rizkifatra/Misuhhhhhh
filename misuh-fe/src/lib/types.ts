@@ -5,9 +5,13 @@ export type User = { id: string; username: string };
 export type Post = {
   id: string;
   authorId: string;
+  author?: User;
   body: string;
   createdAt: number;
   status: PostStatus;
+  laughs?: number;
+  shares?: number;
+  saves?: number;
 };
 
 export type InteractionKind = "laugh" | "share" | "save";
@@ -18,6 +22,6 @@ export type Draft = { id: string; body: string; updatedAt: number };
 
 export type DevState = "normal" | "loading" | "error" | "offline" | "empty";
 
-export type ToastIcon = "check" | "file" | "link" | "eye" | "trash" | "flag" | "alert";
+export type ToastIcon = "check" | "file" | "link" | "eye" | "trash" | "flag" | "alert" | "logout";
 
 export type Toast = { id: number; text: string; icon: ToastIcon };

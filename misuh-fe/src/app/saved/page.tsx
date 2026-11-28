@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { InteractionListPage } from "@/components/Pages";
-
+// Saved is now a tab inside Yours (Figma 127:3762). Old links keep working.
 export default function Saved() {
-  return <InteractionListPage kind="save" />;
+  redirect("/yours?tab=saved");
 }

@@ -14,25 +14,52 @@
   --color-inverse: #101010;
   --radius-ui: 4px;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --text-base: 14px;
-  --text-base--line-height: 22px;
 }
 
 html {
+  /* No rubber-band bounce: the fixed header and sidebar stay put. */
+  overscroll-behavior: none;
+  /* Always reserve the scrollbar space, so short pages (no scrollbar) line up with Home (scrollbar). */
+  scrollbar-gutter: stable;
   background: var(--color-base);
   color: var(--color-ink);
   color-scheme: dark;
-  scroll-behavior: smooth;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
+/* Radix scroll lock (menus, dialogs) adds a margin to replace the scrollbar.
+   The gutter above already keeps that space, so the margin would shift the page. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
 }
+
+/* Pages with a tab frame fit the viewport: the frame's panel scrolls, the window does not.
+   The frame ends 12px above the bottom nav (phone) or the screen edge (tablet and up). */
+.shell-grid:has([data-tabs-frame]) {
+  padding-bottom: calc(12px + var(--mobile-nav-h, 0px));
+}
+@media (min-width: 768px) {
+  .shell-grid:has([data-tabs-frame]) { padding-bottom: 12px; }
+}
+
+/* Short screens (phone landscape, 200% zoom): a screen-high frame leaves too little room to read.
+   Below 560px of height the frame grows with its content and the page scrolls like any other page. */
+@media (max-height: 559px) {
+  [data-tabs-frame] { height: auto; }
+  [data-tabs-frame] [role="tabpanel"] { flex: none; overflow: visible; }
+  .shell-grid:has([data-tabs-frame]) { padding-bottom: 6rem; }
+}
+@media (max-height: 559px) and (min-width: 768px) {
+  .shell-grid:has([data-tabs-frame]) { padding-bottom: 2.5rem; }
+}
+
+/* Scroll areas without a visible scrollbar (tab panels). Wheel, touch and keyboard scrolling still work. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 body {
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 12px;
+  line-height: 20px;
   -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
 }

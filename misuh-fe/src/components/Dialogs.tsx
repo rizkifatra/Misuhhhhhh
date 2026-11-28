@@ -90,7 +90,19 @@ const REASONS = [
   ["other", "Something else"],
 ] as const;
 
-export function ReportDialog({ open, onOpenChange, onSend }: { open: boolean; onOpenChange: (o: boolean) => void; onSend: () => void }) {
+export function ReportDialog({
+  open,
+  onOpenChange,
+  onSend,
+  title = "Report this misuh",
+  description = "The author won't know who reported it.",
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onSend: () => void;
+  title?: string;
+  description?: string;
+}) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const close = (o: boolean) => {
@@ -101,7 +113,7 @@ export function ReportDialog({ open, onOpenChange, onSend }: { open: boolean; on
     onOpenChange(o);
   };
   return (
-    <ModalFrame open={open} onOpenChange={close} title="Report this misuh" description="The author won't know who reported it.">
+    <ModalFrame open={open} onOpenChange={close} title={title} description={description}>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
