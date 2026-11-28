@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/rizkifatra/misuh-be/internal/domain"
+	"github.com/rizkifatra/misuh-be/internal/middleware"
 	"github.com/rizkifatra/misuh-be/internal/repository"
 	"github.com/rizkifatra/misuh-be/pkg/response"
 )
@@ -104,9 +106,10 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	userID := middleware.GetUserID(r.Context())
 	post := domain.Post{
 		ID:        fmt.Sprintf("p-%d", time.Now().UnixNano()),
-		AuthorID:  "u-me",
+		AuthorID:  userID,
 		Body:      input.Body,
 		Status:    domain.StatusPublished,
 		CreatedAt: time.Now().UnixMilli(),
@@ -114,6 +117,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.repo.CreatePost(&post); err != nil {
+		log.Printf("CreatePost error: %v", err)
 		response.Error(w, http.StatusInternalServerError, "Failed to save post")
 		return
 	}
@@ -133,7 +137,8 @@ func (h *Handler) ToggleLaugh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.repo.ToggleInteraction(id, "u-me", domain.InteractionLaugh)
+	userID := middleware.GetUserID(r.Context())
+	result, err := h.repo.ToggleInteraction(id, userID, domain.InteractionLaugh)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "Post not found")
@@ -154,7 +159,8 @@ func (h *Handler) ToggleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.repo.ToggleInteraction(id, "u-me", domain.InteractionSave)
+	userID := middleware.GetUserID(r.Context())
+	result, err := h.repo.ToggleInteraction(id, userID, domain.InteractionSave)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "Post not found")
@@ -175,7 +181,8 @@ func (h *Handler) RecordShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	count, err := h.repo.RecordShare(id, "u-me")
+	userID := middleware.GetUserID(r.Context())
+	count, err := h.repo.RecordShare(id, userID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "Post not found")
@@ -204,12 +211,17 @@ func (h *Handler) GetInteractionUsers(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, users)
 }
 
-// DeletePost marks post deleted.
+// DeletePost marks post deleted. Caller must be author.
 func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := h.repo.DeletePost(id); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.repo.DeletePost(id, userID); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "Post not found")
+			return
+		}
+		if errors.Is(err, repository.ErrForbidden) {
+			response.Error(w, http.StatusForbidden, "Cannot delete another user's post")
 			return
 		}
 		response.Error(w, http.StatusInternalServerError, "Failed to delete post")
@@ -220,7 +232,8 @@ func (h *Handler) DeletePost(w http.ResponseWriter, r *http.Request) {
 
 // GetDrafts returns user's saved drafts.
 func (h *Handler) GetDrafts(w http.ResponseWriter, r *http.Request) {
-	drafts, err := h.repo.GetDrafts("u-me")
+	userID := middleware.GetUserID(r.Context())
+	drafts, err := h.repo.GetDrafts(userID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to get drafts")
 		return
@@ -241,9 +254,10 @@ func (h *Handler) SaveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	userID := middleware.GetUserID(r.Context())
 	draft := &domain.Draft{
 		ID:       input.ID,
-		AuthorID: "u-me",
+		AuthorID: userID,
 		Body:     input.Body,
 	}
 
@@ -258,7 +272,8 @@ func (h *Handler) SaveDraft(w http.ResponseWriter, r *http.Request) {
 // DeleteDraft removes a draft by ID.
 func (h *Handler) DeleteDraft(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := h.repo.DeleteDraft(id, "u-me"); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.repo.DeleteDraft(id, userID); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "Draft not found")
 			return
@@ -290,8 +305,9 @@ func (h *Handler) Interact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	userID := middleware.GetUserID(r.Context())
 	if input.Kind == domain.InteractionShare {
-		shares, err := h.repo.RecordShare(id, "u-me")
+		shares, err := h.repo.RecordShare(id, userID)
 		if err != nil {
 			response.Error(w, http.StatusInternalServerError, "Failed to record share")
 			return
@@ -300,7 +316,7 @@ func (h *Handler) Interact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.repo.ToggleInteraction(id, "u-me", input.Kind)
+	result, err := h.repo.ToggleInteraction(id, userID, input.Kind)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to record interaction")
 		return
@@ -311,7 +327,8 @@ func (h *Handler) Interact(w http.ResponseWriter, r *http.Request) {
 
 // GetMe returns current session user.
 func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
-	user, err := h.repo.GetUser("u-me")
+	userID := middleware.GetUserID(r.Context())
+	user, err := h.repo.GetUser(userID)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "User not found")
 		return
@@ -334,7 +351,8 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.repo.UpdateUsername("u-me", uname); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.repo.UpdateUsername(userID, uname); err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to update profile")
 		return
 	}
@@ -343,7 +361,8 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 // GetMyPosts returns posts created by current user ("Yours" tab).
 func (h *Handler) GetMyPosts(w http.ResponseWriter, r *http.Request) {
-	posts, err := h.repo.GetMyPosts("u-me")
+	userID := middleware.GetUserID(r.Context())
+	posts, err := h.repo.GetMyPosts(userID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to fetch user posts")
 		return
@@ -353,7 +372,8 @@ func (h *Handler) GetMyPosts(w http.ResponseWriter, r *http.Request) {
 
 // GetMyLaughed returns posts current user reacted laugh to.
 func (h *Handler) GetMyLaughed(w http.ResponseWriter, r *http.Request) {
-	posts, err := h.repo.GetMyInteractions("u-me", domain.InteractionLaugh)
+	userID := middleware.GetUserID(r.Context())
+	posts, err := h.repo.GetMyInteractions(userID, domain.InteractionLaugh)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to fetch laughed posts")
 		return
@@ -363,7 +383,8 @@ func (h *Handler) GetMyLaughed(w http.ResponseWriter, r *http.Request) {
 
 // GetMySaved returns posts saved by current user.
 func (h *Handler) GetMySaved(w http.ResponseWriter, r *http.Request) {
-	posts, err := h.repo.GetMyInteractions("u-me", domain.InteractionSave)
+	userID := middleware.GetUserID(r.Context())
+	posts, err := h.repo.GetMyInteractions(userID, domain.InteractionSave)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to fetch saved posts")
 		return
@@ -373,7 +394,8 @@ func (h *Handler) GetMySaved(w http.ResponseWriter, r *http.Request) {
 
 // GetMyShared returns posts shared by current user.
 func (h *Handler) GetMyShared(w http.ResponseWriter, r *http.Request) {
-	posts, err := h.repo.GetMyInteractions("u-me", domain.InteractionShare)
+	userID := middleware.GetUserID(r.Context())
+	posts, err := h.repo.GetMyInteractions(userID, domain.InteractionShare)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to fetch shared posts")
 		return
@@ -384,7 +406,8 @@ func (h *Handler) GetMyShared(w http.ResponseWriter, r *http.Request) {
 // MarkNotInterested marks a post so it won't appear in feed.
 func (h *Handler) MarkNotInterested(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := h.repo.MarkNotInterested("u-me", id); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.repo.MarkNotInterested(userID, id); err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to mark not interested")
 		return
 	}
@@ -394,7 +417,8 @@ func (h *Handler) MarkNotInterested(w http.ResponseWriter, r *http.Request) {
 // UndoNotInterested removes post from not-interested filter.
 func (h *Handler) UndoNotInterested(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := h.repo.UndoNotInterested("u-me", id); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.repo.UndoNotInterested(userID, id); err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to undo not interested")
 		return
 	}
@@ -413,9 +437,10 @@ func (h *Handler) ReportPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	userID := middleware.GetUserID(r.Context())
 	report := &domain.Report{
 		PostID:     id,
-		ReporterID: "u-me",
+		ReporterID: userID,
 		Reason:     input.Reason,
 		Context:    input.Context,
 	}
@@ -430,7 +455,8 @@ func (h *Handler) ReportPost(w http.ResponseWriter, r *http.Request) {
 
 // GetSearchHistory returns past search queries for current user.
 func (h *Handler) GetSearchHistory(w http.ResponseWriter, r *http.Request) {
-	history, err := h.repo.GetSearchHistory("u-me")
+	userID := middleware.GetUserID(r.Context())
+	history, err := h.repo.GetSearchHistory(userID)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "Failed to get search history")
 		return
@@ -447,16 +473,18 @@ func (h *Handler) SaveSearchHistory(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "Invalid JSON payload")
 		return
 	}
+	userID := middleware.GetUserID(r.Context())
 	q := strings.TrimSpace(input.Query)
 	if q != "" {
-		_ = h.repo.SaveSearchHistory("u-me", q)
+		_ = h.repo.SaveSearchHistory(userID, q)
 	}
 	response.JSON(w, http.StatusOK, map[string]bool{"saved": true})
 }
 
 // ClearSearchHistory wipes recent search queries.
 func (h *Handler) ClearSearchHistory(w http.ResponseWriter, r *http.Request) {
-	_ = h.repo.ClearSearchHistory("u-me")
+	userID := middleware.GetUserID(r.Context())
+	_ = h.repo.ClearSearchHistory(userID)
 	response.JSON(w, http.StatusOK, map[string]bool{"cleared": true})
 }
 
@@ -491,7 +519,16 @@ func (h *Handler) SetPostHidden(w http.ResponseWriter, r *http.Request) {
 		status = domain.StatusHiddenByOwner
 	}
 
-	if err := h.repo.UpdatePostStatus(id, status); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if err := h.repo.UpdatePostStatus(id, userID, status); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "Post not found")
+			return
+		}
+		if errors.Is(err, repository.ErrForbidden) {
+			response.Error(w, http.StatusForbidden, "Cannot modify another user's post")
+			return
+		}
 		response.Error(w, http.StatusInternalServerError, "Failed to update post status")
 		return
 	}

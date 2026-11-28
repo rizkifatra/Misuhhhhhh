@@ -11,7 +11,8 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("not found")
+	ErrNotFound  = errors.New("not found")
+	ErrForbidden = errors.New("forbidden")
 )
 
 // Repository manages persistence for users, posts, and interactions.
@@ -21,8 +22,8 @@ type Repository interface {
 	SearchPosts(query string) ([]domain.Post, error)
 	GetPostByID(id string) (*domain.Post, error)
 	CreatePost(post *domain.Post) error
-	UpdatePostStatus(postID string, status domain.PostStatus) error
-	DeletePost(postID string) error
+	UpdatePostStatus(postID, authorID string, status domain.PostStatus) error
+	DeletePost(postID, authorID string) error
 
 	ToggleInteraction(postID, userID string, kind domain.InteractionKind) (*domain.InteractionResult, error)
 	RecordShare(postID, userID string) (int, error)
@@ -273,7 +274,7 @@ func (m *MemoryRepository) GetInteractionUsers(postID string, kind domain.Intera
 	return users, nil
 }
 
-func (m *MemoryRepository) UpdatePostStatus(postID string, status domain.PostStatus) error {
+func (m *MemoryRepository) UpdatePostStatus(postID, authorID string, status domain.PostStatus) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -281,20 +282,16 @@ func (m *MemoryRepository) UpdatePostStatus(postID string, status domain.PostSta
 	if !ok {
 		return ErrNotFound
 	}
+	if post.AuthorID != authorID {
+		return ErrForbidden
+	}
 	post.Status = status
 	m.posts[postID] = post
 	return nil
 }
 
-func (m *MemoryRepository) DeletePost(postID string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if _, ok := m.posts[postID]; !ok {
-		return ErrNotFound
-	}
-	delete(m.posts, postID)
-	return nil
+func (m *MemoryRepository) DeletePost(postID, authorID string) error {
+	return m.UpdatePostStatus(postID, authorID, domain.StatusDeleted)
 }
 
 func (m *MemoryRepository) GetDrafts(userID string) ([]domain.Draft, error) {

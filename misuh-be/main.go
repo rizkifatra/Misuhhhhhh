@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/rizkifatra/misuh-be/internal/handler"
@@ -31,19 +32,30 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		pool, err := pgxpool.New(ctx, dbURL)
+		config, err := pgxpool.ParseConfig(dbURL)
 		if err != nil {
-			log.Printf("Failed to connect to Postgres pool: %v. Falling back to memory repo.", err)
-			repo = repository.NewMemoryRepository()
-		} else if err := pool.Ping(ctx); err != nil {
-			log.Printf("Postgres ping failed: %v. Falling back to memory repo.", err)
+			log.Printf("Failed to parse DB config: %v. Falling back to memory repo.", err)
 			repo = repository.NewMemoryRepository()
 		} else {
-			log.Println("Connected to Supabase PostgreSQL!")
-			pgRepo := repository.NewPostgresRepository(pool)
-			// Ensure fallback dev profile exists
-			_ = pgRepo.EnsureDevUser(ctx, "00000000-0000-0000-0000-000000000001", "anon_kucing")
-			repo = pgRepo
+			// Supabase transaction pooler (port 6543) does not support prepared statements
+			config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+
+			pool, err := pgxpool.NewWithConfig(ctx, config)
+			if err != nil {
+				log.Printf("Failed to connect to Postgres pool: %v. Falling back to memory repo.", err)
+				repo = repository.NewMemoryRepository()
+			} else if err := pool.Ping(ctx); err != nil {
+				log.Printf("Postgres ping failed: %v. Falling back to memory repo.", err)
+				repo = repository.NewMemoryRepository()
+			} else {
+				log.Println("Connected to Supabase PostgreSQL!")
+				pgRepo := repository.NewPostgresRepository(pool)
+				// Ensure fallback dev profile exists
+				if err := pgRepo.EnsureDevUser(context.Background(), "00000000-0000-0000-0000-000000000001", "anon_kucing"); err != nil {
+					log.Printf("EnsureDevUser warning: %v", err)
+				}
+				repo = pgRepo
+			}
 		}
 	} else {
 		log.Println("ℹNo DATABASE_URL set. Running with memory repository.")
@@ -105,8 +117,8 @@ func main() {
 	mux.HandleFunc("PATCH /api/users/me", h.UpdateProfile)
 	mux.HandleFunc("POST /api/auth/dev-login", h.DevLogin)
 
-	// Apply Middlewares: CORS + Logger
-	handlerWithMiddleware := middleware.CORS(middleware.Logger(mux))
+	// Apply Middlewares: CORS + Authenticate + Logger
+	handlerWithMiddleware := middleware.CORS(middleware.Authenticate(middleware.Logger(mux)))
 
 	server := &http.Server{
 		Addr:         fmt.Sprintf(":%s", port),

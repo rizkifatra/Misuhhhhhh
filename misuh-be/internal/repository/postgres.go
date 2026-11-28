@@ -21,6 +21,14 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 
 // EnsureDevUser guarantees a development user exists in public.profiles.
 func (p *PostgresRepository) EnsureDevUser(ctx context.Context, id, username string) error {
+	// First ensure auth.users has the dev user so foreign key passes
+	authQuery := `
+		INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+		VALUES ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'dev@misuh.local', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now())
+		ON CONFLICT (id) DO NOTHING;
+	`
+	_, _ = p.pool.Exec(ctx, authQuery, id)
+
 	query := `
 		INSERT INTO public.profiles (id, username, avatar_key, role, status)
 		VALUES ($1, $2, 'avatar', 'user', 'active')
@@ -496,12 +504,24 @@ func (p *PostgresRepository) GetInteractionUsers(postID string, kind domain.Inte
 	return users, nil
 }
 
-func (p *PostgresRepository) UpdatePostStatus(postID string, status domain.PostStatus) error {
+func (p *PostgresRepository) UpdatePostStatus(postID, authorID string, status domain.PostStatus) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	query := `UPDATE public.posts SET status = $1, updated_at = now() WHERE id = $2;`
-	tag, err := p.pool.Exec(ctx, query, string(status), postID)
+	var existingAuthor string
+	err := p.pool.QueryRow(ctx, `SELECT author_id FROM public.posts WHERE id = $1;`, postID).Scan(&existingAuthor)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("check post author: %w", err)
+	}
+	if existingAuthor != authorID {
+		return ErrForbidden
+	}
+
+	query := `UPDATE public.posts SET status = $1, updated_at = now() WHERE id = $2 AND author_id = $3;`
+	tag, err := p.pool.Exec(ctx, query, string(status), postID, authorID)
 	if err != nil {
 		return fmt.Errorf("update post status: %w", err)
 	}
@@ -511,8 +531,8 @@ func (p *PostgresRepository) UpdatePostStatus(postID string, status domain.PostS
 	return nil
 }
 
-func (p *PostgresRepository) DeletePost(postID string) error {
-	return p.UpdatePostStatus(postID, domain.StatusDeleted)
+func (p *PostgresRepository) DeletePost(postID, authorID string) error {
+	return p.UpdatePostStatus(postID, authorID, domain.StatusDeleted)
 }
 
 func (p *PostgresRepository) GetDrafts(userID string) ([]domain.Draft, error) {
