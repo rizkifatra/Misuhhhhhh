@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { InteractionKind, Post } from "@/lib/types";
+import { ME_ID } from "@/lib/mock-data";
 import { Avatar, Icon } from "./Icon";
 import { PostList } from "./PostList";
 import { TabsFrame, TabsPanel } from "./TabsFrame";
@@ -33,7 +34,7 @@ export function useProfileLists(userId: string, posted: (p: Post) => boolean): R
       .map((i) => s.posts.find((p) => p.id === i.postId))
       .filter((p): p is Post => !!p && p.status === "published");
   return {
-    post: s.posts.filter((p) => p.authorId === userId && posted(p)).sort((a, b) => b.createdAt - a.createdAt),
+    post: (userId === ME_ID ? s.myPosts : s.posts.filter((p) => p.authorId === userId)).filter(posted).sort((a, b) => b.createdAt - a.createdAt),
     laughed: acted(KIND.laughed),
     shared: acted(KIND.shared),
     saved: acted(KIND.saved),

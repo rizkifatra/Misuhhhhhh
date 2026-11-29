@@ -1,5 +1,11 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
+async function authHeaders(headers: Headers) {
+  const { getAccessToken } = await import("./auth");
+  const token = await getAccessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+}
+
 export const DEV_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -11,9 +17,7 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
   }
 
   // Provide X-User-ID for authenticated requests
-  if (!headers.has("X-User-ID")) {
-    headers.set("X-User-ID", DEV_USER_ID);
-  }
+  await authHeaders(headers);
 
   const res = await fetch(url, {
     ...options,

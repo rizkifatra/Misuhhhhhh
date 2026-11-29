@@ -13,7 +13,6 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const busy = s.authBusy;
 
@@ -25,7 +24,11 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
     if (s.pendingEmail && s.pendingEmail !== "google") codeRef.current?.focus();
   }, [s.pendingEmail]);
 
-  const finishSignIn = () => onDone?.();
+  // No onboarding step: the pseudonym is assigned once and the user stays on the current page.
+  const finishSignIn = () => {
+    onDone?.();
+    s.signIn();
+  };
 
   if (s.pendingEmail && s.pendingEmail !== "google") {
     return (
@@ -33,18 +36,18 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
         className="flex w-[220px] max-w-full flex-col gap-10"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!/^\d{6}$/.test(code)) {
+          if (!/^\d{6}$/.test(s.emailCode)) {
             setError("Enter the 6-digit code from your email.");
             codeRef.current?.focus();
             return;
           }
-          void s.verifyEmail(code);
+          finishSignIn();
         }}
       >
         <div className="flex flex-col gap-1">
           <h2 className="font-semibold">Check your email</h2>
           <p className="break-words">
-            Development sign-in for <span className="font-semibold">{s.pendingEmail}</span>. Enter any 6 digits.
+            Enter the 6-digit verification code sent to <span className="font-semibold">{s.pendingEmail}</span>.
           </p>
         </div>
         <div className="flex flex-col gap-1">
@@ -57,11 +60,11 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
-            value={code}
+            value={s.emailCode}
             aria-invalid={!!error}
             aria-describedby="otp-error otp-hint"
             onChange={(e) => {
-              setCode(e.target.value.replace(/\D/g, ""));
+              s.setEmailCode(e.target.value.replace(/\D/g, ""));
               setError("");
             }}
             className="h-7 rounded-[4px] bg-surface px-3 tracking-[0.3em] text-ink placeholder:tracking-normal placeholder:text-ink-muted"
@@ -78,7 +81,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
           <GhostButton
             onClick={() => {
               s.cancelEmail();
-              setCode("");
+              s.setEmailCode("");
               setError("");
             }}
           >
@@ -140,10 +143,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
         <GhostButton
           type="button"
           disabled={busy}
-          onClick={() => {
-            s.startEmail("google");
-            finishSignIn();
-          }}
+          onClick={() => void s.startGoogleSignIn()}
         >
           <Icon name="google" />
           Continue with Google

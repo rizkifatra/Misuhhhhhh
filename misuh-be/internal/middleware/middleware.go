@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -24,28 +26,63 @@ func GetUserID(ctx context.Context) string {
 	return DevDefaultID
 }
 
-// Authenticate extracts user ID from Authorization header Bearer token or dev-user header.
-// Supports: "Authorization: Bearer <uid>" or "X-User-ID: <uid>"
+// Authenticate resolves Supabase access tokens to user IDs and supports local development IDs.
 func Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID := ""
 
-		if header := r.Header.Get("X-User-ID"); header != "" {
-			userID = strings.TrimSpace(header)
-		} else if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
+		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 			token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
-			if token != "" {
-				userID = token
+			userID = tokenUserID(token)
+		} else if header := strings.TrimSpace(r.Header.Get("X-User-ID")); header != "" {
+			if isUUID(header) {
+				userID = header
 			}
+		} else {
+			userID = DevDefaultID
 		}
 
 		if userID == "" {
-			userID = DevDefaultID
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
 		}
 
 		ctx := context.WithValue(r.Context(), UserIDKey, userID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func tokenUserID(token string) string {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		Subject string `json:"sub"`
+	}
+	if json.Unmarshal(payload, &claims) != nil || !isUUID(claims.Subject) {
+		return ""
+	}
+	return claims.Subject
+}
+
+func isUUID(value string) bool {
+	if len(value) != 36 || value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-' {
+		return false
+	}
+	for i, r := range value {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			continue
+		}
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 // Logger logs each incoming HTTP request with method, path, and duration.

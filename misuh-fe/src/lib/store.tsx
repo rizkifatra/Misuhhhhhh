@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { DevState, Draft, Interaction, InteractionKind, Post, Toast, ToastIcon, User } from "./types";
 import { apiFetch } from "./api";
-import { sendEmailCode, signInWithGoogle, supabase, verifyEmailCode } from "./auth";
+import { getSessionUser, sendEmailCode, signInWithGoogle, signOut as signOutAuth, verifyEmailCode } from "./auth";
 import { ME_ID } from "./mock-data";
 
 export const MAX_LEN = 500;
@@ -28,8 +28,12 @@ type Store = {
   user: User | null;
   pendingEmail: string | null;
   authBusy: boolean;
+  emailCode: string;
+  setEmailCode: (code: string) => void;
+  startGoogleSignIn: () => Promise<void>;
   usersById: Record<string, User>;
   posts: Post[];
+  myPosts: Post[];
   interactions: Interaction[];
   drafts: Draft[];
   notInterested: Set<string>;
@@ -42,9 +46,7 @@ type Store = {
   gateOpen: boolean;
   composer: { open: boolean; draftId: string | null; text: string };
 
-  startEmail: (email: string) => Promise<void>;
-  verifyEmail: (code: string) => Promise<void>;
-  googleSignIn: () => Promise<void>;
+  startEmail: (email: string) => void;
   cancelEmail: () => void;
   signIn: () => void;
   /** Post sign-in logo animation (Figma prototype 137:4327). `from` is where the "Welcome to" logo was. */
@@ -92,10 +94,11 @@ const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [emailCode, setEmailCode] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [myPosts, setMyPosts] = useState<Post[]>([]);
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notInterested, setNotInterested] = useState<Set<string>>(new Set());
@@ -109,22 +112,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [refreshing, setRefreshing] = useState(false);
   const [intro, setIntro] = useState<Store["intro"]>(null);
 
-  useEffect(() => {
-    if (!supabase) return;
-    void supabase.auth.getSession().then(({ data }) => {
-      const session = data.session;
-      if (session) {
-        setAuthToken(session.access_token);
-        setUser({ id: session.user.id, username: session.user.user_metadata.username ?? session.user.email?.split("@")[0] ?? "pengguna" });
-      }
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthToken(session?.access_token ?? null);
-      setUser(session ? { id: session.user.id, username: session.user.user_metadata.username ?? session.user.email?.split("@")[0] ?? "pengguna" } : null);
-    });
-    return () => listener.subscription.unsubscribe();
-  }, []);
-
   const loadPosts = useCallback(async () => {
     setDevState("loading");
     try {
@@ -137,9 +124,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const loadMyPosts = useCallback(async () => {
+    if (!user) {
+      setMyPosts([]);
+      return;
+    }
+    try {
+      const data = await apiFetch<Post[]>("/api/my/posts");
+      setMyPosts(data.map((post) => ({ ...post, createdAt: Number(post.createdAt) })));
+    } catch {
+      setMyPosts([]);
+    }
+  }, [user]);
+
   useEffect(() => {
     void loadPosts();
+    void getSessionUser().then((sessionUser) => {
+      if (sessionUser) setUser({ id: sessionUser.id, username: sessionUser.user_metadata.username ?? sessionUser.email?.split("@")[0] ?? "pengguna misuh" });
+    });
   }, [loadPosts]);
+
+  useEffect(() => {
+    void loadMyPosts();
+  }, [loadMyPosts]);
   const toastId = useRef(0);
 
   const usersById = useMemo(() => {
@@ -150,46 +157,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return map;
   }, [posts, user]);
 
-  const startEmail = async (email: string) => {
-    if (authBusy) return;
-    setAuthBusy(true);
-    try {
-      await sendEmailCode(email);
-      setPendingEmail(email);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Couldn't send verification code.", "alert");
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const verifyEmail = async (code: string) => {
+  const commitSignIn = async () => {
     if (authBusy || !pendingEmail || pendingEmail === "google") return;
     setAuthBusy(true);
     try {
-      await verifyEmailCode(pendingEmail, code);
+      const signedIn = await verifyEmailCode(pendingEmail, emailCode);
+      if (!signedIn) throw new Error("Email verification returned no user.");
+      setUser({ id: signedIn.id, username: signedIn.user_metadata.username ?? signedIn.email?.split("@")[0] ?? "pengguna misuh" });
       setPendingEmail(null);
       setGateOpen(false);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Invalid or expired verification code.", "alert");
+    } catch {
+      setIntro(null);
+      toast("Email code could not be verified.", "alert");
     } finally {
       setAuthBusy(false);
     }
-  };
-
-  const googleSignIn = async () => {
-    if (authBusy) return;
-    setAuthBusy(true);
-    try {
-      await signInWithGoogle();
-    } catch (error) {
-      setAuthBusy(false);
-      toast(error instanceof Error ? error.message : "Couldn't start Google sign-in.", "alert");
-    }
-  };
-
-  const commitSignIn = async () => {
-    setIntro(null);
   };
 
   const toast = useCallback((text: string, icon: ToastIcon = "check") => {
@@ -220,8 +202,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     user,
     pendingEmail,
     authBusy,
+    emailCode,
+    setEmailCode,
     usersById,
     posts,
+    myPosts,
     interactions,
     drafts,
     notInterested,
@@ -233,8 +218,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     gateOpen,
     composer,
 
-    startEmail: (email) => setPendingEmail(email),
-    cancelEmail: () => setPendingEmail(null),
+    startEmail: (email) => {
+      setEmailCode("");
+      setAuthBusy(true);
+      void sendEmailCode(email)
+        .then(() => setPendingEmail(email))
+        .catch(() => toast("Could not send email code. Check Supabase email settings.", "alert"))
+        .finally(() => setAuthBusy(false));
+    },
+    cancelEmail: () => {
+      setPendingEmail(null);
+      setEmailCode("");
+    },
+    startGoogleSignIn: async () => {
+      setAuthBusy(true);
+      try {
+        await signInWithGoogle();
+      } catch {
+        toast("Could not start Google sign-in. Check Supabase provider settings.", "alert");
+        setAuthBusy(false);
+      }
+    },
     signIn: () => {
       if (intro) return;
       // Play the logo animation from the visible "Welcome to MISUH!" logo; the intro commits the sign-in
@@ -249,6 +253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     commitSignIn,
     signOut: (opts) => {
+      void signOutAuth();
       setUser(null);
       setComposer({ open: false, draftId: null, text: "" });
       setGateOpen(!!opts?.showGate);
@@ -344,7 +349,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       void apiFetch<Post>("/api/posts", { method: "POST", body: JSON.stringify({ body: composer.text.trim() }) })
         .then((p) => {
-          setPosts((ps) => [p, ...ps]);
+          const post = { ...p, createdAt: Number(p.createdAt) };
+          setPosts((ps) => [post, ...ps]);
+          setMyPosts((ps) => [post, ...ps]);
           if (composer.draftId) setDrafts((ds) => ds.filter((d) => d.id !== composer.draftId));
           setComposer({ open: false, draftId: null, text: "" });
           toast("Misuh created", "check");
