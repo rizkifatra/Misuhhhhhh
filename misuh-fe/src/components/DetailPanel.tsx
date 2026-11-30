@@ -5,7 +5,7 @@ import { Avatar, Icon } from "./Icon";
 import { PostCard } from "./PostCard";
 import { ProfileLink } from "./ProfileLink";
 import { useStore } from "@/lib/store";
-import { relativeTime } from "@/lib/mock-data";
+import { relativeTime } from "@/lib/time";
 import type { InteractionKind } from "@/lib/types";
 
 const SECTIONS: { kind: InteractionKind; label: string; icon: string; empty: string }[] = [

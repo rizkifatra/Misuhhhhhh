@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { DevState, Draft, Interaction, InteractionKind, Post, Toast, ToastIcon, User } from "./types";
 import { apiFetch } from "./api";
 import { getSessionUser, sendEmailCode, signInWithGoogle, signOut as signOutAuth, verifyEmailCode } from "./auth";
-import { ME_ID } from "./mock-data";
 
 export const MAX_LEN = 500;
 
@@ -152,8 +151,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const usersById = useMemo(() => {
     const map: Record<string, User> = {};
     for (const post of posts) if (post.author) map[post.authorId] = post.author;
-    if (user) map[ME_ID] = user;
-    else map[ME_ID] = { id: ME_ID, username: "pengguna misuh" };
+    if (user) map[user.id] = user;
     return map;
   }, [posts, user]);
 
@@ -281,8 +279,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ kind }),
         }).then((result) => {
           setInteractions((list) => {
-            const without = list.filter((i) => !(i.postId === postId && i.kind === kind && i.userId === ME_ID));
-            return result.active ? [...without, { postId, kind, userId: ME_ID, at: Date.now() }] : without;
+            const without = list.filter((i) => !(i.postId === postId && i.kind === kind && i.userId === user?.id));
+            return result.active && user ? [...without, { postId, kind, userId: user.id, at: Date.now() }] : without;
           });
           setPosts((list) => list.map((p) => p.id !== postId ? p : {
             ...p,
@@ -295,7 +293,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void apiFetch<{ shares: number }>(`/api/posts/${postId}/share`, { method: "POST" })
         .then(({ shares }) => {
           setPosts((list) => list.map((p) => p.id === postId ? { ...p, shares } : p));
-          setInteractions((list) => [...list, { postId, kind: "share", userId: ME_ID, at: Date.now() }]);
+          if (user) setInteractions((list) => [...list, { postId, kind: "share", userId: user.id, at: Date.now() }]);
         })
         .catch(() => toast("Couldn't record share", "alert"));
     },

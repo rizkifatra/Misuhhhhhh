@@ -3,7 +3,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { ME_ID } from "@/lib/mock-data";
 import { profileHref } from "@/lib/profile";
 import { EmptyState } from "@/components/Feedback";
 import { Icon } from "@/components/Icon";
@@ -26,7 +25,7 @@ export default function Yours() {
   const s = useStore();
   const tab = useProfileTab();
   // Posts you hid live in Hidden > Yours, not here.
-  const lists = useProfileLists(ME_ID, (p) => p.status !== "hidden_by_owner");
+  const lists = useProfileLists(s.user?.id ?? "",  (p) => p.status !== "hidden_by_owner");
   if (!s.user) {
     return (
       <>

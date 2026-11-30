@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore, useFeed } from "@/lib/store";
-import { USERS } from "@/lib/mock-data";
+import { apiFetch } from "@/lib/api";
+import type { User } from "@/lib/types";
 import { EmptyState, PrimaryButton } from "@/components/Feedback";
 import { Avatar } from "@/components/Icon";
 import { ListFrame, PostList } from "@/components/PostList";
@@ -14,12 +16,20 @@ export default function Search() {
   const router = useRouter();
   const s = useStore();
   const feed = useFeed();
+  const [users, setUsers] = useState<User[]>([]);
   const q = (params.get("q") ?? "").trim();
   const tab = params.get("tab") === "user" ? "user" : "trending";
   const t = q.toLowerCase();
   const score = (id: string, at: number) => (s.count(id, "laugh") + 2 * s.count(id, "share") + 1.5 * s.count(id, "save")) / Math.pow((Date.now() - at) / 3_600_000 + 2, 1.5);
   const posts = feed.filter((p) => t && p.body.toLowerCase().includes(t)).sort((a, b) => score(b.id, b.createdAt) - score(a.id, a.createdAt));
-  const users = USERS.filter((u) => t && u.username.includes(t));
+  useEffect(() => {
+    if (!s.user || tab !== "user" || !q) { setUsers([]); return; }
+    let active = true;
+    void apiFetch<User[]>(`/api/search/users?q=${encodeURIComponent(q)}`)
+      .then((result) => { if (active) setUsers(result); })
+      .catch(() => { if (active) setUsers([]); });
+    return () => { active = false; };
+  }, [q, s.user, tab]);
 
   // Guests: search needs sign-in, also when the URL is opened directly.
   if (!s.user) {

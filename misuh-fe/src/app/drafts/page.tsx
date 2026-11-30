@@ -2,7 +2,7 @@
 
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useStore } from "@/lib/store";
-import { relativeTime } from "@/lib/mock-data";
+import { relativeTime } from "@/lib/time";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/Feedback";
 import { Avatar, Icon } from "@/components/Icon";
 import { SignInNeeded } from "@/components/Pages";

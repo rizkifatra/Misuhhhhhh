@@ -2,7 +2,6 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
-import { ME_ID } from "@/lib/mock-data";
 import { EmptyState } from "@/components/Feedback";
 import { SignInNeeded } from "@/components/Pages";
 import { ListFrame, PostList } from "@/components/PostList";
@@ -20,8 +19,8 @@ export default function Hidden() {
   const router = useRouter();
   const tab = params.get("tab") === "public" ? "public" : "yours";
   const byNewest = <T extends { createdAt: number }>(a: T, b: T) => b.createdAt - a.createdAt;
-  const yours = s.posts.filter((p) => p.authorId === ME_ID && p.status === "hidden_by_owner").sort(byNewest);
-  const publicPosts = s.posts.filter((p) => p.authorId !== ME_ID && p.status === "published" && s.notInterested.has(p.id)).sort(byNewest);
+  const yours = s.posts.filter((p) => p.authorId === s.user?.id && p.status === "hidden_by_owner").sort(byNewest);
+  const publicPosts = s.posts.filter((p) => p.authorId !== s.user?.id && p.status === "published" && s.notInterested.has(p.id)).sort(byNewest);
   const empty = <EmptyState icon="empty-hidden" title="Hidden empty" body="You see everything" />;
 
   return (

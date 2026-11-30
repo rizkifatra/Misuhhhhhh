@@ -6,9 +6,8 @@ import { useState } from "react";
 import { Avatar, Icon } from "./Icon";
 import { ConfirmDialog, ReportDialog } from "./Dialogs";
 import { useStore } from "@/lib/store";
+import { relativeTime } from "@/lib/time";
 import { ProfileLink } from "./ProfileLink";
-import { relativeTime } from "@/lib/mock-data";
-import { ME_ID } from "@/lib/mock-data";
 import type { Post } from "@/lib/types";
 
 export function shareUrl(id: string) {
@@ -87,7 +86,7 @@ export const itemCls =
 
 export function PostMenu({ post }: { post: Post }) {
   const s = useStore();
-  const own = post.authorId === ME_ID && !!s.user;
+  const own = post.authorId === s.user?.id;
   const [confirm, setConfirm] = useState(false);
   const [report, setReport] = useState(false);
   const copy = async () => {
@@ -174,7 +173,7 @@ export function PostCard({ post, expanded = false, selected = false, onClose }: 
   const s = useStore();
   const open = useOpenPost();
   const author = s.usersById[post.authorId];
-  const isMe = post.authorId === ME_ID && !!s.user;
+  const isMe = post.authorId === s.user?.id;
   return (
     <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3 p-3 ${selected ? "bg-surface" : ""}`}>
       <ProfileLink userId={post.authorId} hiddenFromAT className="shrink-0 rounded-full">

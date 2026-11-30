@@ -3,8 +3,9 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
+import type { User } from "@/lib/types";
 import { useStore } from "@/lib/store";
-import { ME_ID, USERS } from "@/lib/mock-data";
 import { findBySlug, profileHref } from "@/lib/profile";
 import { ReportDialog } from "@/components/Dialogs";
 import { EmptyState, PrimaryButton } from "@/components/Feedback";
@@ -25,8 +26,15 @@ export default function UserProfile() {
   const s = useStore();
   const router = useRouter();
   const { username } = useParams<{ username: string }>();
-  const user = findBySlug([...USERS, ...(s.user ? [s.user] : [])], username);
-  const isMe = !!s.user && user?.id === ME_ID;
+  const [user, setUser] = useState<User | null>(null);
+  useEffect(() => {
+    let active = true;
+    void apiFetch<User>(`/api/users/${encodeURIComponent(username)}`)
+      .then((result) => { if (active) setUser(result); })
+      .catch(() => { if (active) setUser(null); });
+    return () => { active = false; };
+  }, [username]);
+  const isMe = !!s.user && user?.id === s.user?.id;
   const lists = useProfileLists(user?.id ?? "", (p) => p.status === "published");
 
   // Your own profile is Yours.

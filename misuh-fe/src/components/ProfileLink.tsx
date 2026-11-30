@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { ME_ID } from "@/lib/mock-data";
 import { profileHref } from "@/lib/profile";
 
 // Opens a user's profile. Your own name goes to Yours; guests get the sign-in gate.
@@ -30,7 +29,7 @@ export function ProfileLink({
     );
   }
   return (
-    <Link href={userId === ME_ID ? "/yours" : profileHref(user.username)} className={className} {...a11y}>
+    <Link href={userId === s.user?.id ? "/yours" : profileHref(user.username)} className={className} {...a11y}>
       {children}
     </Link>
   );

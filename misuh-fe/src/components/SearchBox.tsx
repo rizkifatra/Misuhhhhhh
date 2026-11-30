@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar, Icon } from "./Icon";
 import { useStore } from "@/lib/store";
-import { USERS } from "@/lib/mock-data";
+import { apiFetch } from "@/lib/api";
+import type { User } from "@/lib/types";
 import { profileHref } from "@/lib/profile";
 
 export function SearchBox() {
@@ -14,6 +15,7 @@ export function SearchBox() {
   const params = useSearchParams();
   const [q, setQ] = useState(pathname === "/search" ? params.get("q") ?? "" : "");
   const [open, setOpen] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
   const wrap = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -29,11 +31,17 @@ export function SearchBox() {
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
-  const users = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return USERS.slice(0, 2);
-    return USERS.filter((u) => u.username.includes(t)).slice(0, 5);
-  }, [q]);
+  useEffect(() => {
+    const term = q.trim();
+    if (!s.user || !term) { setUsers([]); return; }
+    let active = true;
+    const timer = setTimeout(() => {
+      void apiFetch<User[]>(`/api/search/users?q=${encodeURIComponent(term)}`)
+        .then((result) => { if (active) setUsers(result); })
+        .catch(() => { if (active) setUsers([]); });
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [q, s.user]);
 
   const go = (term: string, tab: "trending" | "user" = "trending") => {
     const t = term.trim();
