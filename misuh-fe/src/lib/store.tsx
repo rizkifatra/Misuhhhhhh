@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { DevState, Draft, Interaction, InteractionKind, Post, Toast, ToastIcon, User } from "./types";
 import { apiFetch } from "./api";
-import { getSessionUser, sendEmailCode, signInWithGoogle, signOut as signOutAuth, verifyEmailCode } from "./auth";
+import { sendEmailCode, signInWithGoogle, signOut as signOutAuth, subscribeToAuthChanges, verifyEmailCode } from "./auth";
 
 export const MAX_LEN = 500;
 
@@ -25,6 +25,7 @@ export function validatePost(body: string): PostError | null {
 
 type Store = {
   user: User | null;
+  authLoading: boolean;
   pendingEmail: string | null;
   authBusy: boolean;
   emailCode: string;
@@ -93,6 +94,7 @@ const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [emailCode, setEmailCode] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -110,6 +112,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [composer, setComposer] = useState({ open: false, draftId: null as string | null, text: "" });
   const [refreshing, setRefreshing] = useState(false);
   const [intro, setIntro] = useState<Store["intro"]>(null);
+  const toastId = useRef(0);
+  const authInitialized = useRef(false);
+  const authSyncSequence = useRef(0);
+  const authUserId = useRef<string | null>(null);
+
+  const toast = useCallback((text: string, icon: ToastIcon = "check") => {
+    const id = ++toastId.current;
+    setToasts((t) => [...t.slice(-1), { id, text, icon }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3000);
+  }, []);
 
   const loadPosts = useCallback(async () => {
     setDevState("loading");
@@ -136,17 +148,62 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
+  const syncUser = useCallback(async (sessionUserId: string | null) => {
+    const sequence = ++authSyncSequence.current;
+    if (!authInitialized.current) setAuthLoading(true);
+    if (authUserId.current !== sessionUserId) {
+      authUserId.current = sessionUserId;
+      setUser(null);
+    }
+
+    if (!sessionUserId) {
+      authInitialized.current = true;
+      setAuthLoading(false);
+      return;
+    }
+
+    try {
+      const profile = await apiFetch<User>("/api/users/me");
+      if (profile.id !== sessionUserId || !profile.username) {
+        throw new Error("The API returned a profile that doesn't match the authenticated user.");
+      }
+      if (sequence === authSyncSequence.current) setUser(profile);
+    } catch (error) {
+      if (sequence === authSyncSequence.current) {
+        setUser(null);
+        console.error("Could not load the authenticated user's database profile.", error);
+        toast("Couldn't load your account profile. Please refresh and try again.", "alert");
+      }
+    } finally {
+      if (sequence === authSyncSequence.current) {
+        authInitialized.current = true;
+        setAuthLoading(false);
+      }
+    }
+  }, [toast]);
+
   useEffect(() => {
     void loadPosts();
-    void getSessionUser().then((sessionUser) => {
-      if (sessionUser) setUser({ id: sessionUser.id, username: sessionUser.user_metadata.username ?? sessionUser.email?.split("@")[0] ?? "pengguna misuh" });
-    });
-  }, [loadPosts]);
+    let unsubscribe = () => {};
+    try {
+      unsubscribe = subscribeToAuthChanges((sessionUserId) => {
+        queueMicrotask(() => void syncUser(sessionUserId));
+      });
+    } catch (error) {
+      authInitialized.current = true;
+      setAuthLoading(false);
+      console.error("Could not initialize Supabase authentication.", error);
+      toast("Authentication isn't configured. Check the Supabase settings.", "alert");
+    }
+    return () => {
+      unsubscribe();
+      authSyncSequence.current += 1;
+    };
+  }, [loadPosts, syncUser, toast]);
 
   useEffect(() => {
     void loadMyPosts();
   }, [loadMyPosts]);
-  const toastId = useRef(0);
 
   const usersById = useMemo(() => {
     const map: Record<string, User> = {};
@@ -161,22 +218,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const signedIn = await verifyEmailCode(pendingEmail, emailCode);
       if (!signedIn) throw new Error("Email verification returned no user.");
-      setUser({ id: signedIn.id, username: signedIn.user_metadata.username ?? signedIn.email?.split("@")[0] ?? "pengguna misuh" });
       setPendingEmail(null);
       setGateOpen(false);
-    } catch {
+      setAuthLoading(true);
+    } catch (error) {
+      console.error("Could not verify the email sign-in code.", error);
       setIntro(null);
-      toast("Email code could not be verified.", "alert");
+      toast("Couldn't verify that code. Check it and try again.", "alert");
     } finally {
       setAuthBusy(false);
     }
   };
-
-  const toast = useCallback((text: string, icon: ToastIcon = "check") => {
-    const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-1), { id, text, icon }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3000);
-  }, []);
 
   const requireAuth = useCallback(
     (fn: () => void) => {
@@ -198,6 +250,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const store: Store = {
     user,
+    authLoading,
     pendingEmail,
     authBusy,
     emailCode,
@@ -221,7 +274,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAuthBusy(true);
       void sendEmailCode(email)
         .then(() => setPendingEmail(email))
-        .catch(() => toast("Could not send email code. Check Supabase email settings.", "alert"))
+        .catch((error) => {
+          console.error("Could not send the email verification code.", error);
+          toast("Could not send email code. Check Supabase email settings.", "alert");
+        })
         .finally(() => setAuthBusy(false));
     },
     cancelEmail: () => {
@@ -232,7 +288,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setAuthBusy(true);
       try {
         await signInWithGoogle();
-      } catch {
+      } catch (error) {
+        console.error("Could not start Google sign-in.", error);
         toast("Could not start Google sign-in. Check Supabase provider settings.", "alert");
         setAuthBusy(false);
       }
@@ -251,17 +308,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     commitSignIn,
     signOut: (opts) => {
-      void signOutAuth();
-      setUser(null);
-      setComposer({ open: false, draftId: null, text: "" });
-      setGateOpen(!!opts?.showGate);
-      toast("You’re now logged out", "logout");
+      setAuthLoading(true);
+      void signOutAuth()
+        .then(() => {
+          authUserId.current = null;
+          setUser(null);
+          setComposer({ open: false, draftId: null, text: "" });
+          setGateOpen(!!opts?.showGate);
+          setAuthLoading(false);
+          toast("You’re now logged out", "logout");
+        })
+        .catch((error) => {
+          setAuthLoading(false);
+          console.error("Could not sign out.", error);
+          toast("Could not log out. Please try again.", "alert");
+        });
     },
     intro,
     endIntro: () => setIntro(null),
     refreshing,
-    // Prototype: data is in memory, so a full page reload would sign the user out.
-    // Simulate the refresh with a short loading state instead.
+    // Refresh in-memory feed data without reloading the page.
     refreshHome: () => {
       setRefreshing(true);
       void loadPosts().finally(() => setRefreshing(false));

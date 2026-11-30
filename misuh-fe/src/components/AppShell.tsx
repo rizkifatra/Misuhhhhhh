@@ -253,9 +253,20 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const s = useStore();
   return (
     <Suspense>
-      <Shell>{children}</Shell>
+      {s.authLoading ? (
+        <main className="flex min-h-dvh items-center justify-center bg-base px-4" role="status" aria-live="polite">
+          <div className="flex w-full max-w-[220px] flex-col items-center gap-4">
+            <Logo className="h-8 animate-pulse motion-reduce:animate-none" />
+            <div className="skeleton h-2 w-32 rounded-full" aria-hidden="true" />
+            <p className="text-center text-[12px] text-ink-muted">Getting your account ready…</p>
+          </div>
+        </main>
+      ) : (
+        <Shell>{children}</Shell>
+      )}
     </Suspense>
   );
 }

@@ -16,6 +16,7 @@ export function SearchBox() {
   const [q, setQ] = useState(pathname === "/search" ? params.get("q") ?? "" : "");
   const [open, setOpen] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
+  const [userSearchError, setUserSearchError] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -33,12 +34,26 @@ export function SearchBox() {
 
   useEffect(() => {
     const term = q.trim();
-    if (!s.user || !term) { setUsers([]); return; }
+    if (!s.user || !term) {
+      setUsers([]);
+      setUserSearchError(false);
+      return;
+    }
     let active = true;
+    setUserSearchError(false);
     const timer = setTimeout(() => {
       void apiFetch<User[]>(`/api/search/users?q=${encodeURIComponent(term)}`)
-        .then((result) => { if (active) setUsers(result); })
-        .catch(() => { if (active) setUsers([]); });
+        .then((result) => {
+          if (!Array.isArray(result)) throw new Error("User search API returned a non-array response.");
+          if (active) setUsers(result);
+        })
+        .catch((error) => {
+          console.error("Could not load user suggestions.", error);
+          if (active) {
+            setUsers([]);
+            setUserSearchError(true);
+          }
+        });
     }, 200);
     return () => { active = false; clearTimeout(timer); };
   }, [q, s.user]);
@@ -148,7 +163,8 @@ export function SearchBox() {
                 <span className="font-semibold lowercase">{u.username}</span>
               </button>
             ))}
-            {q.trim() && users.length === 0 && <p className="px-3 py-3 text-ink-muted">No users named &ldquo;{q.trim()}&rdquo;.</p>}
+            {q.trim() && userSearchError && <p role="status" className="px-3 py-3 text-ink-muted">Couldn&rsquo;t load user suggestions.</p>}
+            {q.trim() && !userSearchError && users.length === 0 && <p className="px-3 py-3 text-ink-muted">No users named &ldquo;{q.trim()}&rdquo;.</p>}
           </div>
         </>
       )}

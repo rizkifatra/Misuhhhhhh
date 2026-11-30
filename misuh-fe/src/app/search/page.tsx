@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useStore, useFeed } from "@/lib/store";
 import { apiFetch } from "@/lib/api";
 import type { User } from "@/lib/types";
-import { EmptyState, PrimaryButton } from "@/components/Feedback";
+import { EmptyState, ErrorState, PrimaryButton } from "@/components/Feedback";
 import { Avatar } from "@/components/Icon";
 import { ListFrame, PostList } from "@/components/PostList";
 import { ProfileLink } from "@/components/ProfileLink";
@@ -17,19 +17,36 @@ export default function Search() {
   const s = useStore();
   const feed = useFeed();
   const [users, setUsers] = useState<User[]>([]);
+  const [usersError, setUsersError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const q = (params.get("q") ?? "").trim();
   const tab = params.get("tab") === "user" ? "user" : "trending";
   const t = q.toLowerCase();
   const score = (id: string, at: number) => (s.count(id, "laugh") + 2 * s.count(id, "share") + 1.5 * s.count(id, "save")) / Math.pow((Date.now() - at) / 3_600_000 + 2, 1.5);
   const posts = feed.filter((p) => t && p.body.toLowerCase().includes(t)).sort((a, b) => score(b.id, b.createdAt) - score(a.id, a.createdAt));
   useEffect(() => {
-    if (!s.user || tab !== "user" || !q) { setUsers([]); return; }
+    if (!s.user || tab !== "user" || !q) {
+      setUsers([]);
+      setUsersError(false);
+      return;
+    }
     let active = true;
+    setUsers([]);
+    setUsersError(false);
     void apiFetch<User[]>(`/api/search/users?q=${encodeURIComponent(q)}`)
-      .then((result) => { if (active) setUsers(result); })
-      .catch(() => { if (active) setUsers([]); });
+      .then((result) => {
+        if (!Array.isArray(result)) throw new Error("User search API returned a non-array response.");
+        if (active) setUsers(result);
+      })
+      .catch((error) => {
+        console.error("Could not search users.", error);
+        if (active) {
+          setUsers([]);
+          setUsersError(true);
+        }
+      });
     return () => { active = false; };
-  }, [q, s.user, tab]);
+  }, [q, retryCount, s.user, tab]);
 
   // Guests: search needs sign-in, also when the URL is opened directly.
   if (!s.user) {
@@ -64,7 +81,9 @@ export default function Search() {
           <PostList posts={posts} empty={<EmptyState icon="empty-search" title="Nothing found" body="You see nothing" />} />
         </TabsPanel>
         <TabsPanel value="user">
-          {users.length === 0 ? (
+          {usersError ? (
+            <ErrorState what="users" onRetry={() => setRetryCount((count) => count + 1)} />
+          ) : users.length === 0 ? (
             <EmptyState icon="empty-search" title="Nothing found" body="You see nothing" />
           ) : (
             <ul>

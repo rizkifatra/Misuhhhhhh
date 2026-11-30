@@ -84,3 +84,30 @@ func TestInteractionsAndDrafts(t *testing.T) {
 		t.Fatalf("expected status 200, got %d", rec.Code)
 	}
 }
+
+func TestSearchUsersReturnsEmptyArrayWhenNoMatches(t *testing.T) {
+	h := handler.NewHandler(repository.NewMemoryRepository())
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/search/users", h.SearchUsers)
+
+	req := httptest.NewRequest("GET", "/api/search/users?q=no-such-user", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", rec.Code)
+	}
+
+	var res struct {
+		Data []domain.User `json:"data"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatalf("failed decoding user search response: %v", err)
+	}
+	if res.Data == nil {
+		t.Fatal("expected an empty user array, got null")
+	}
+	if len(res.Data) != 0 {
+		t.Fatalf("expected no users, got %+v", res.Data)
+	}
+}

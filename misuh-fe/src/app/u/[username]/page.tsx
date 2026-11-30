@@ -8,7 +8,7 @@ import type { User } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { findBySlug, profileHref } from "@/lib/profile";
 import { ReportDialog } from "@/components/Dialogs";
-import { EmptyState, PrimaryButton } from "@/components/Feedback";
+import { EmptyState, ErrorState, PrimaryButton, SkeletonList } from "@/components/Feedback";
 import { Icon } from "@/components/Icon";
 import { itemCls } from "@/components/PostCard";
 import { ListFrame } from "@/components/PostList";
@@ -27,13 +27,26 @@ export default function UserProfile() {
   const router = useRouter();
   const { username } = useParams<{ username: string }>();
   const [user, setUser] = useState<User | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   useEffect(() => {
     let active = true;
-    void apiFetch<User>(`/api/users/${encodeURIComponent(username)}`)
-      .then((result) => { if (active) setUser(result); })
-      .catch(() => { if (active) setUser(null); });
+    setProfileLoading(true);
+    setProfileError(false);
+    const query = decodeURIComponent(username).replace(/-/g, " ");
+    void apiFetch<User[]>(`/api/search/users?q=${encodeURIComponent(query)}`)
+      .then((results) => { if (active) setUser(findBySlug(results, username) ?? null); })
+      .catch((error) => {
+        console.error("Could not load the requested user profile.", error);
+        if (active) {
+          setUser(null);
+          setProfileError(true);
+        }
+      })
+      .finally(() => { if (active) setProfileLoading(false); });
     return () => { active = false; };
-  }, [username]);
+  }, [username, retryCount]);
   const isMe = !!s.user && user?.id === s.user?.id;
   const lists = useProfileLists(user?.id ?? "", (p) => p.status === "published");
 
@@ -53,6 +66,24 @@ export default function UserProfile() {
             action={<PrimaryButton onClick={() => s.requireAuth(() => {})}>Sign in</PrimaryButton>}
           />
         </ListFrame>
+      </>
+    );
+  }
+
+  if (profileLoading) {
+    return (
+      <>
+        <h1 className="sr-only">Profile</h1>
+        <ListFrame><div aria-busy="true" aria-label="Loading profile"><SkeletonList rows={2} /></div></ListFrame>
+      </>
+    );
+  }
+
+  if (profileError) {
+    return (
+      <>
+        <h1 className="sr-only">Profile</h1>
+        <ListFrame><ErrorState what="profile" onRetry={() => setRetryCount((count) => count + 1)} /></ListFrame>
       </>
     );
   }

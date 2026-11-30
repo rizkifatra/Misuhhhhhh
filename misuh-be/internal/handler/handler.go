@@ -511,6 +511,9 @@ func (h *Handler) SearchUsers(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusInternalServerError, "Failed to search users")
 		return
 	}
+	if users == nil {
+		users = []domain.User{}
+	}
 	response.JSON(w, http.StatusOK, users)
 }
 
