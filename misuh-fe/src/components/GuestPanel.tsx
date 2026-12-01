@@ -7,6 +7,7 @@ import { GhostButton, PrimaryButton } from "./Feedback";
 import { useStore } from "@/lib/store";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_CODE_COOLDOWN_MS = 60_000;
 
 export function GuestPanel({ onDone }: { onDone?: () => void }) {
   const s = useStore();
@@ -14,7 +15,40 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
   const codeRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [resendCooldown, setResendCooldown] = useState<{ email: string; until: number } | null>(null);
+  const [now, setNow] = useState(Date.now());
   const busy = s.authBusy;
+
+  useEffect(() => {
+    if (!resendCooldown) return;
+    const timer = window.setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      setResendCooldown((current) => current && current.until <= currentTime ? null : current);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  const activeEmail = (s.pendingEmail ?? email).trim().toLowerCase();
+  const cooldownSeconds = resendCooldown?.email === activeEmail
+    ? Math.max(0, Math.ceil((resendCooldown.until - now) / 1000))
+    : 0;
+
+  const requestEmailCode = async (targetEmail: string) => {
+    const normalizedEmail = targetEmail.trim().toLowerCase();
+    const result = await s.startEmail(normalizedEmail);
+    if (result === "sent") {
+      setError("");
+      setNow(Date.now());
+      setResendCooldown({ email: normalizedEmail, until: Date.now() + EMAIL_CODE_COOLDOWN_MS });
+    } else if (result === "rate_limited") {
+      setError("Too many codes have been requested for this email. Please wait before trying again.");
+      setNow(Date.now());
+      setResendCooldown({ email: normalizedEmail, until: Date.now() + EMAIL_CODE_COOLDOWN_MS });
+    } else {
+      setError("Could not send a sign-in code. Check your connection and try again.");
+    }
+  };
 
   useEffect(() => {
     if (s.gateOpen && !s.pendingEmail) emailRef.current?.focus();
@@ -79,6 +113,16 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
             {busy ? "Signing in…" : "Verify code"}
           </PrimaryButton>
           <GhostButton
+            type="button"
+            disabled={busy || cooldownSeconds > 0}
+            onClick={() => {
+              if (s.pendingEmail) void requestEmailCode(s.pendingEmail);
+            }}
+          >
+            {cooldownSeconds > 0 ? `Resend code in ${cooldownSeconds}s` : "Resend code"}
+          </GhostButton>
+          <GhostButton
+            type="button"
             onClick={() => {
               s.cancelEmail();
               s.setEmailCode("");
@@ -103,7 +147,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
           emailRef.current?.focus();
           return;
         }
-        s.startEmail(email.trim());
+        void requestEmailCode(email);
       }}
     >
       <div className="flex flex-col gap-1">
@@ -136,9 +180,9 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
         </p>
       </div>
       <div className="flex flex-col gap-3">
-        <PrimaryButton type="submit" disabled={busy}>
+        <PrimaryButton type="submit" disabled={busy || cooldownSeconds > 0}>
           <Icon name="mail" />
-          {busy ? "Sending code…" : "Continue with email"}
+          {busy ? "Sending code…" : cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : "Continue with email"}
         </PrimaryButton>
         <GhostButton
           type="button"

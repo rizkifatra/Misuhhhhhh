@@ -8,6 +8,7 @@ import { sendEmailCode, signInWithGoogle, signOut as signOutAuth, subscribeToAut
 export const MAX_LEN = 500;
 
 export type PostError = "too_long" | "empty" | "pii" | "network";
+export type EmailCodeResult = "sent" | "rate_limited" | "failed";
 
 const PII_PATTERNS = [
   /(\+62|62|0)8[1-9][0-9]{6,11}/, // Indonesian mobile number
@@ -47,7 +48,7 @@ type Store = {
   gateOpen: boolean;
   composer: { open: boolean; draftId: string | null; text: string };
 
-  startEmail: (email: string) => void;
+  startEmail: (email: string) => Promise<EmailCodeResult>;
   cancelEmail: () => void;
   signIn: () => void;
   /** Post sign-in logo animation (Figma prototype 137:4327). `from` is where the "Welcome to" logo was. */
@@ -119,6 +120,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const authSyncSequence = useRef(0);
   const authUserId = useRef<string | null>(null);
   const interactionsRequest = useRef(0);
+  const emailSendInFlight = useRef(false);
 
   const toast = useCallback((text: string, icon: ToastIcon = "check") => {
     const id = ++toastId.current;
@@ -262,10 +264,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPendingEmail(null);
       setGateOpen(false);
       setAuthLoading(true);
-    } catch (error) {
-      console.error("Could not verify the email sign-in code.", error);
+    } catch {
       setIntro(null);
-      toast("Couldn't verify that code. Check it and try again.", "alert");
+      toast("That code may be invalid or expired. Check it or request a new one.", "alert");
     } finally {
       setAuthBusy(false);
     }
@@ -314,16 +315,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     gateOpen,
     composer,
 
-    startEmail: (email) => {
+    startEmail: async (email) => {
+      if (emailSendInFlight.current) return "failed";
+      emailSendInFlight.current = true;
       setEmailCode("");
       setAuthBusy(true);
-      void sendEmailCode(email)
-        .then(() => setPendingEmail(email))
-        .catch((error) => {
-          console.error("Could not send the email verification code.", error);
-          toast("Could not send email code. Check Supabase email settings.", "alert");
-        })
-        .finally(() => setAuthBusy(false));
+      const normalizedEmail = email.trim().toLowerCase();
+      try {
+        await sendEmailCode(normalizedEmail);
+        setPendingEmail(normalizedEmail);
+        return "sent";
+      } catch (error) {
+        if (error instanceof Error && /rate.?limit|too many requests/i.test(error.message)) {
+          return "rate_limited";
+        }
+        return "failed";
+      } finally {
+        emailSendInFlight.current = false;
+        setAuthBusy(false);
+      }
     },
     cancelEmail: () => {
       setPendingEmail(null);

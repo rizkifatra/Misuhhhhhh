@@ -13,14 +13,14 @@ function client() {
 
 export async function sendEmailCode(email: string) {
   const { error } = await client().auth.signInWithOtp({
-    email,
+    email: email.trim().toLowerCase(),
     options: { shouldCreateUser: true },
   });
   if (error) throw error;
 }
 
 export async function verifyEmailCode(email: string, token: string) {
-  const { data, error } = await client().auth.verifyOtp({ email, token, type: "email" });
+  const { data, error } = await client().auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: "email" });
   if (error) throw error;
   return data.user;
 }
