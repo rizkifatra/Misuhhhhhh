@@ -27,11 +27,12 @@ export function useProfileTab(): ProfileTab {
 export function useProfileLists(userId: string, posted: (p: Post) => boolean): Record<ProfileTab, Post[]> {
   const s = useStore();
   const acted = (kind: InteractionKind) =>
-    s.interactions
-      .filter((i) => i.userId === userId && i.kind === kind)
-      .sort((a, b) => b.at - a.at)
-      .map((i) => s.posts.find((p) => p.id === i.postId))
-      .filter((p): p is Post => !!p && p.status === "published");
+    userId === s.user?.id
+      ? s.myInteractions[kind].filter((p) => p.status === "published")
+      : s.interactions
+          .filter((i) => i.userId === userId && i.kind === kind)
+          .map((i) => s.posts.find((p) => p.id === i.postId))
+          .filter((p): p is Post => !!p && p.status === "published");
   return {
     post: (userId === s.user?.id ? s.myPosts : s.posts.filter((p) => p.authorId === userId)).filter(posted).sort((a, b) => b.createdAt - a.createdAt),
     laughed: acted(KIND.laughed),

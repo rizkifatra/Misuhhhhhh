@@ -34,6 +34,7 @@ type Store = {
   usersById: Record<string, User>;
   posts: Post[];
   myPosts: Post[];
+  myInteractions: Record<InteractionKind, Post[]>;
   interactions: Interaction[];
   drafts: Draft[];
   notInterested: Set<string>;
@@ -100,6 +101,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authBusy, setAuthBusy] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [myPosts, setMyPosts] = useState<Post[]>([]);
+  const [myInteractions, setMyInteractions] = useState<Record<InteractionKind, Post[]>>({ laugh: [], share: [], save: [] });
   const [interactions, setInteractions] = useState<Interaction[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [notInterested, setNotInterested] = useState<Set<string>>(new Set());
@@ -116,6 +118,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const authInitialized = useRef(false);
   const authSyncSequence = useRef(0);
   const authUserId = useRef<string | null>(null);
+  const interactionsRequest = useRef(0);
 
   const toast = useCallback((text: string, icon: ToastIcon = "check") => {
     const id = ++toastId.current;
@@ -147,6 +150,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setMyPosts([]);
     }
   }, [user]);
+
+  const loadMyInteractions = useCallback(async (userId: string | null) => {
+    const requestId = ++interactionsRequest.current;
+    if (!userId) {
+      setMyInteractions({ laugh: [], share: [], save: [] });
+      return;
+    }
+
+    try {
+      const [laughed, shared, saved] = await Promise.all([
+        apiFetch<Post[]>("/api/my/laughed"),
+        apiFetch<Post[]>("/api/my/shared"),
+        apiFetch<Post[]>("/api/my/saved"),
+      ]);
+      const normalize = (items: Post[] | null) => {
+        if (items == null) return [];
+        if (!Array.isArray(items)) throw new Error("Personal interaction endpoint returned invalid data.");
+        return items.map((post) => ({ ...post, createdAt: Number(post.createdAt) }));
+      };
+      if (requestId === interactionsRequest.current) {
+        setMyInteractions({
+          laugh: normalize(laughed),
+          share: normalize(shared),
+          save: normalize(saved),
+        });
+      }
+    } catch (error) {
+      if (requestId === interactionsRequest.current) {
+        setMyInteractions({ laugh: [], share: [], save: [] });
+        console.error("Could not load persisted user interactions.", error);
+        toast("Couldn't load your saved activity. Please refresh and try again.", "alert");
+      }
+    }
+  }, [toast]);
 
   const syncUser = useCallback(async (sessionUserId: string | null) => {
     const sequence = ++authSyncSequence.current;
@@ -205,6 +242,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     void loadMyPosts();
   }, [loadMyPosts]);
 
+  useEffect(() => {
+    void loadMyInteractions(user?.id ?? null);
+  }, [loadMyInteractions, user?.id]);
+
   const usersById = useMemo(() => {
     const map: Record<string, User> = {};
     for (const post of posts) if (post.author) map[post.authorId] = post.author;
@@ -239,8 +280,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const has = useCallback(
-    (postId: string, kind: InteractionKind) => !!user && interactions.some((i) => i.postId === postId && i.kind === kind && i.userId === user.id),
-    [interactions, user],
+    (postId: string, kind: InteractionKind) =>
+      !!user &&
+      (interactions.some((i) => i.postId === postId && i.kind === kind && i.userId === user.id) ||
+        myInteractions[kind].some((post) => post.id === postId)),
+    [interactions, myInteractions, user],
   );
   const count = useCallback((postId: string, kind: InteractionKind) => {
     const post = posts.find((item) => item.id === postId);
@@ -258,6 +302,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     usersById,
     posts,
     myPosts,
+    myInteractions,
     interactions,
     drafts,
     notInterested,
@@ -353,6 +398,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             laughs: kind === "laugh" ? result.laughCount : p.laughs,
             saves: kind === "save" ? result.saveCount : p.saves,
           }));
+          void loadMyInteractions(user?.id ?? null);
         }).catch(() => toast("Couldn't update reaction", "alert"));
       }),
     share: (postId) => {
@@ -360,6 +406,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .then(({ shares }) => {
           setPosts((list) => list.map((p) => p.id === postId ? { ...p, shares } : p));
           if (user) setInteractions((list) => [...list, { postId, kind: "share", userId: user.id, at: Date.now() }]);
+          void loadMyInteractions(user?.id ?? null);
         })
         .catch(() => toast("Couldn't record share", "alert"));
     },
