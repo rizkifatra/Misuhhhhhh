@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rizkifatra/misuh-be/internal/domain"
 	"github.com/rizkifatra/misuh-be/internal/middleware"
@@ -108,12 +109,12 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(input.Body) == 0 {
+	if strings.TrimSpace(input.Body) == "" {
 		response.Error(w, http.StatusBadRequest, "Post cannot be empty")
 		return
 	}
-	if len(input.Body) > 280 {
-		response.Error(w, http.StatusBadRequest, "Post exceeds 280 characters limit")
+	if utf8.RuneCountInString(input.Body) > 500 {
+		response.Error(w, http.StatusBadRequest, "Post exceeds 500 characters limit")
 		return
 	}
 

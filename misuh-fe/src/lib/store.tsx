@@ -19,7 +19,7 @@ const PII_PATTERNS = [
 export function validatePost(body: string): PostError | null {
   const t = body.trim();
   if (!t) return "empty";
-  if (body.length > MAX_LEN) return "too_long";
+  if ([...body].length > MAX_LEN) return "too_long";
   if (PII_PATTERNS.some((p) => p.test(body.replace(/[\s-]/g, "")) || p.test(body))) return "pii";
   return null;
 }

@@ -618,12 +618,24 @@ func (p *PostgresRepository) GetUser(id string) (*domain.User, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	// Auth users created before the profile trigger was installed still need an app profile.
+	_, err := p.pool.Exec(ctx, `
+		INSERT INTO public.profiles (id, username, avatar_key, role, status)
+		SELECT id, public.generate_username(), 'avatar', 'user', 'active'
+		FROM auth.users
+		WHERE id = $1
+		ON CONFLICT (id) DO NOTHING;
+	`, id)
+	if err != nil {
+		return nil, fmt.Errorf("ensure user profile: %w", err)
+	}
+
 	query := `SELECT id, username, avatar_key, created_at FROM public.profiles WHERE id = $1;`
 	var (
 		u         domain.User
 		createdAt time.Time
 	)
-	err := p.pool.QueryRow(ctx, query, id).Scan(&u.ID, &u.Username, &u.AvatarURL, &createdAt)
+	err = p.pool.QueryRow(ctx, query, id).Scan(&u.ID, &u.Username, &u.AvatarURL, &createdAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound

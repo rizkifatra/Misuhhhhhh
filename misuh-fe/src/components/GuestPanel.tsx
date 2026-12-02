@@ -81,7 +81,8 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
         <div className="flex flex-col gap-1">
           <h2 className="font-semibold">Check your email</h2>
           <p className="break-words">
-            Enter the 6-digit verification code sent to <span className="font-semibold">{s.pendingEmail}</span>.
+            Open the sign-in link in your email, or enter its 6-digit code, sent to{" "}
+            <span className="font-semibold">{s.pendingEmail}</span>.
           </p>
         </div>
         <div className="flex flex-col gap-1">
@@ -119,7 +120,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
               if (s.pendingEmail) void requestEmailCode(s.pendingEmail);
             }}
           >
-            {cooldownSeconds > 0 ? `Resend code in ${cooldownSeconds}s` : "Resend code"}
+            {cooldownSeconds > 0 ? `Resend email in ${cooldownSeconds}s` : "Resend sign-in email"}
           </GhostButton>
           <GhostButton
             type="button"

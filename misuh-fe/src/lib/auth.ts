@@ -14,7 +14,10 @@ function client() {
 export async function sendEmailCode(email: string) {
   const { error } = await client().auth.signInWithOtp({
     email: email.trim().toLowerCase(),
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: `${window.location.origin}/auth/callback`,
+    },
   });
   if (error) throw error;
 }
@@ -25,11 +28,18 @@ export async function verifyEmailCode(email: string, token: string) {
   return data.user;
 }
 
-export async function completeOAuthSignIn(code: string) {
-  if (!code) throw new Error("OAuth callback did not include an authorization code.");
+export async function completeAuthCodeExchange(code: string) {
+  if (!code) throw new Error("Authentication callback did not include an authorization code.");
   const { data, error } = await client().auth.exchangeCodeForSession(code);
   if (error) throw error;
-  if (!data.user) throw new Error("OAuth sign-in returned no authenticated user.");
+  if (!data.user) throw new Error("Authentication callback returned no authenticated user.");
+  return data.user;
+}
+
+export async function completeEmailLinkSignIn(tokenHash: string, type: "signup" | "magiclink" | "email") {
+  const { data, error } = await client().auth.verifyOtp({ token_hash: tokenHash, type });
+  if (error) throw error;
+  if (!data.user) throw new Error("Email link verification returned no authenticated user.");
   return data.user;
 }
 
