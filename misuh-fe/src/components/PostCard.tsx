@@ -9,6 +9,16 @@ import { useStore } from "@/lib/store";
 import { relativeTime } from "@/lib/time";
 import { ProfileLink } from "./ProfileLink";
 import type { Post } from "@/lib/types";
+import { maskSensitiveText, splitPostLinks } from "@/lib/privacy";
+
+function PostBody({ body }: { body: string }) {
+  const displayBody = maskSensitiveText(body);
+  return (
+    <>
+      {splitPostLinks(displayBody).map((part, index) => <span key={index}>{part.text}</span>)}
+    </>
+  );
+}
 
 export function shareUrl(id: string) {
   return typeof window === "undefined" ? `/m?id=${id}` : `${window.location.origin}/m?id=${id}`;
@@ -197,10 +207,10 @@ export function PostCard({ post, expanded = false, selected = false, onClose }: 
             )}
           </div>
           {expanded ? (
-            <p className="whitespace-pre-wrap break-words lowercase">{post.body}</p>
+            <p className="whitespace-pre-wrap break-words lowercase"><PostBody body={post.body} /></p>
           ) : (
             <button type="button" onClick={() => open(post.id)} className="-mx-1 rounded-[4px] px-1 text-left lowercase hover:text-ink-soft">
-              <span className="line-clamp-2 break-words">{post.body}</span>
+              <span className="line-clamp-2 break-words"><PostBody body={post.body} /></span>
               <span className="sr-only">. Open misuh</span>
             </button>
           )}

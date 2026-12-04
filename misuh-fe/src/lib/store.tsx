@@ -7,20 +7,13 @@ import { sendEmailCode, signInWithGoogle, signOut as signOutAuth, subscribeToAut
 
 export const MAX_LEN = 500;
 
-export type PostError = "too_long" | "empty" | "pii" | "network";
+export type PostError = "too_long" | "empty" | "network";
 export type EmailCodeResult = "sent" | "rate_limited" | "failed";
-
-const PII_PATTERNS = [
-  /(\+62|62|0)8[1-9][0-9]{6,11}/, // Indonesian mobile number
-  /\b\d{16}\b/, // NIK
-  /[^\s@]+@[^\s@]+\.[a-z]{2,}/i, // email address
-];
 
 export function validatePost(body: string): PostError | null {
   const t = body.trim();
   if (!t) return "empty";
   if ([...body].length > MAX_LEN) return "too_long";
-  if (PII_PATTERNS.some((p) => p.test(body.replace(/[\s-]/g, "")) || p.test(body))) return "pii";
   return null;
 }
 

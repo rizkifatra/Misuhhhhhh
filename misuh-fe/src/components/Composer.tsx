@@ -11,7 +11,6 @@ import { MAX_LEN, useStore, type PostError } from "@/lib/store";
 const ERRORS: Record<PostError, string> = {
   empty: "Write something first.",
   too_long: `Max ${MAX_LEN} characters. Shorten it a bit.`,
-  pii: "Remove phone numbers, ID numbers or email addresses before posting.",
   network: "Couldn't post. Your text is still here, try again.",
 };
 
@@ -22,7 +21,7 @@ export function Composer() {
   const [error, setError] = useState<PostError | null>(null);
   const [askDraft, setAskDraft] = useState(false);
   const text = s.composer.text;
-  const over = text.length > MAX_LEN;
+  const over = [...text].length > MAX_LEN;
   const empty = !text.trim();
 
   const requestClose = () => {
@@ -84,7 +83,7 @@ export function Composer() {
                     className="min-h-[60px] flex-1 resize-none bg-transparent text-ink outline-none focus-visible:outline-none placeholder:text-ink-muted md:flex-none"
                   />
                   <p id="composer-hint" className="text-ink-muted">
-                    Public under your pseudonym. Don&apos;t include names or details that identify anyone.
+                    Sensitive details are automatically masked before your post is published.
                   </p>
                   <p id="composer-error" role="alert" className="text-[#ff8a80]">
                     {over ? ERRORS.too_long : error ? ERRORS[error] : ""}
