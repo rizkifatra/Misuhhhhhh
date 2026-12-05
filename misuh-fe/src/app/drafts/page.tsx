@@ -1,12 +1,12 @@
 "use client";
 
-import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useStore } from "@/lib/store";
 import { relativeTime } from "@/lib/time";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/Feedback";
-import { Avatar, Icon } from "@/components/Icon";
+import { Avatar } from "@/components/Icon";
 import { SignInNeeded } from "@/components/Pages";
 import { ListFrame } from "@/components/PostList";
+import { MoreMenu } from "@/components/MoreMenu";
 
 export default function Drafts() {
   const s = useStore();
@@ -34,19 +34,11 @@ export default function Drafts() {
                 <span className="sr-only">. Continue this draft</span>
               </button>
             </div>
-            <Menu.Root>
-              <Menu.Trigger className="tap -m-1.5 self-start rounded-[4px] hover:bg-surface data-[state=open]:bg-surface" aria-label="Draft options">
-                <Icon name="dots" />
-              </Menu.Trigger>
-              <Menu.Portal>
-                <Menu.Content align="end" sideOffset={4} className="z-40 w-[220px] rounded-[4px] bg-elevated shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
-                  <Menu.Item className="flex h-9 items-center gap-3 rounded-[4px] px-3 text-ink-muted outline-none data-[highlighted]:bg-surface" onSelect={() => s.deleteDraft(d.id)}>
-                    <span className="flex-1">Delete</span>
-                    <Icon name="trash" />
-                  </Menu.Item>
-                </Menu.Content>
-              </Menu.Portal>
-            </Menu.Root>
+            <MoreMenu
+              label="Draft options"
+              triggerClassName="tap -m-1.5 self-start rounded-[4px] hover:bg-surface"
+              groups={[[{ label: "Delete", icon: "trash", muted: true, onSelect: () => s.deleteDraft(d.id) }]]}
+            />
           </li>
         ))}
       </ul>

@@ -1,15 +1,13 @@
 "use client";
 
-import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { profileHref } from "@/lib/profile";
 import { EmptyState } from "@/components/Feedback";
-import { Icon } from "@/components/Icon";
 import { NewMisuhAction, SignInNeeded } from "@/components/Pages";
-import { itemCls } from "@/components/PostCard";
+import { MoreMenu } from "@/components/MoreMenu";
 import { ListFrame } from "@/components/PostList";
-import { ProfileFrame, type ProfileTab, profileMenuContent, profileMenuTrigger, useProfileLists, useProfileTab } from "@/components/ProfileFrame";
+import { ProfileFrame, type ProfileTab, profileMenuTrigger, useProfileLists, useProfileTab } from "@/components/ProfileFrame";
 
 const EMPTY: Record<ProfileTab, React.ReactNode> = {
   post: <EmptyState title="You haven't posted yet" body="Your misuh will show up here." action={<NewMisuhAction />} />,
@@ -57,28 +55,22 @@ function YoursMenu({ username }: { username: string }) {
     }
   };
   return (
-    <Menu.Root>
-      <Menu.Trigger className={profileMenuTrigger} aria-label="More options for your account">
-        <Icon name="dots" />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content align="end" sideOffset={4} className={profileMenuContent}>
-          <Menu.Item className={itemCls} onSelect={copy}>
-            <span className="flex-1">Copy link</span>
-            <Icon name="link" />
-          </Menu.Item>
-          <Menu.Item
-            className={itemCls}
-            onSelect={() => {
+    <MoreMenu
+      label="More options for your account"
+      triggerClassName={profileMenuTrigger}
+      groups={[
+        [{ label: "Copy link", icon: "link", onSelect: copy }],
+        [
+          {
+            label: "Log out",
+            icon: "logout",
+            onSelect: () => {
               s.signOut({ showGate: window.matchMedia("(min-width: 1280px)").matches });
               router.push("/");
-            }}
-          >
-            <span className="flex-1">Log out</span>
-            <Icon name="logout" />
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
+            },
+          },
+        ],
+      ]}
+    />
   );
 }

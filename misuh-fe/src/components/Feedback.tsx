@@ -10,7 +10,7 @@ export function Toasts() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="absolute bottom-0 left-1/2 flex w-[220px] items-center gap-3 rounded-[4px] bg-white px-3 py-2 text-[12px] font-semibold text-inverse"
+          className="absolute bottom-0 left-1/2 flex w-[220px] max-md:w-[calc(100vw-32px)] items-center gap-3 rounded-[4px] bg-white px-3 py-2 text-[12px] font-semibold text-inverse"
           style={{ animation: "toast-in 160ms ease-out", transform: "translateX(-50%)" }}
         >
           <Icon name={`toast-${t.icon}`} />
@@ -23,7 +23,7 @@ export function Toasts() {
 
 export function EmptyState({ icon, title, body, action }: { icon?: string; title: string; body: string; action?: React.ReactNode }) {
   return (
-    <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 p-3 text-center">
+    <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-3 p-3 text-center">
       {icon && <Icon name={icon} size={40} />}
       <div className="flex flex-col gap-1">
         <p className="font-semibold text-ink">{title}</p>
@@ -75,7 +75,7 @@ export function PrimaryButton({ children, className = "", ...rest }: React.Butto
     <button
       type="button"
       {...rest}
-      className={`flex h-9 w-[220px] max-w-full items-center justify-center gap-3 rounded-[4px] bg-white px-3 text-[12px] font-semibold text-inverse hover:bg-ink-soft active:bg-[#aaaaaa] disabled:opacity-50 disabled:hover:bg-white disabled:active:bg-white ${className}`}
+      className={`flex h-9 w-[220px] max-w-full items-center justify-center gap-3 rounded-[4px] bg-white px-3 text-[12px] max-md:h-11 max-md:text-[14px] font-semibold text-inverse hover:bg-ink-soft active:bg-[#aaaaaa] disabled:opacity-50 disabled:hover:bg-white disabled:active:bg-white ${className}`}
     >
       {children}
     </button>
@@ -87,7 +87,7 @@ export function GhostButton({ children, className = "", ...rest }: React.ButtonH
     <button
       type="button"
       {...rest}
-      className={`flex h-9 w-[220px] max-w-full items-center justify-center gap-3 rounded-[4px] px-3 text-[12px] font-semibold text-ink hover:bg-surface active:bg-line ${className}`}
+      className={`flex h-9 w-[220px] max-w-full items-center justify-center gap-3 rounded-[4px] px-3 text-[12px] max-md:h-11 max-md:text-[14px] font-semibold text-ink hover:bg-surface active:bg-line ${className}`}
     >
       {children}
     </button>

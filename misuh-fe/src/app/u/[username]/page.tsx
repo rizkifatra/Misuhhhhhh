@@ -1,6 +1,5 @@
 "use client";
 
-import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
@@ -9,10 +8,9 @@ import { useStore } from "@/lib/store";
 import { findBySlug, profileHref } from "@/lib/profile";
 import { ReportDialog } from "@/components/Dialogs";
 import { EmptyState, ErrorState, PrimaryButton, SkeletonList } from "@/components/Feedback";
-import { Icon } from "@/components/Icon";
-import { itemCls } from "@/components/PostCard";
+import { MoreMenu } from "@/components/MoreMenu";
 import { ListFrame } from "@/components/PostList";
-import { ProfileFrame, type ProfileTab, profileMenuContent, profileMenuTrigger, useProfileLists } from "@/components/ProfileFrame";
+import { ProfileFrame, type ProfileTab, profileMenuTrigger, useProfileLists } from "@/components/ProfileFrame";
 
 const EMPTY: Record<ProfileTab, React.ReactNode> = {
   post: <EmptyState title="No misuh yet" body="Nothing posted here" />,
@@ -120,34 +118,17 @@ function OtherUserMenu({ userId, username }: { userId: string; username: string 
   };
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger className={profileMenuTrigger} aria-label={`More options for ${username}`}>
-          <Icon name="dots" />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Content align="end" sideOffset={4} className={profileMenuContent}>
-            <Menu.Item className={itemCls} onSelect={copy}>
-              <span className="flex-1">Copy link</span>
-              <Icon name="link" />
-            </Menu.Item>
-            {muted ? (
-              <Menu.Item className={itemCls} onSelect={() => s.unmuteUser(userId)}>
-                <span className="flex-1">Unhide</span>
-                <Icon name="eye" />
-              </Menu.Item>
-            ) : (
-              <Menu.Item className={itemCls} onSelect={() => s.muteUser(userId)}>
-                <span className="flex-1">Not interested</span>
-                <Icon name="eye-off" />
-              </Menu.Item>
-            )}
-            <Menu.Item className={itemCls} onSelect={() => setReport(true)}>
-              <span className="flex-1">Report</span>
-              <Icon name="flag" />
-            </Menu.Item>
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
+      <MoreMenu
+        label={`More options for ${username}`}
+        triggerClassName={profileMenuTrigger}
+        groups={[
+          [{ label: "Copy link", icon: "link", onSelect: copy }],
+          [muted
+            ? { label: "Unhide", icon: "eye", onSelect: () => s.unmuteUser(userId) }
+            : { label: "Not interested", icon: "eye-off", onSelect: () => s.muteUser(userId) }],
+          [{ label: "Report", icon: "flag", onSelect: () => setReport(true) }],
+        ]}
+      />
       <ReportDialog open={report} onOpenChange={setReport} onSend={() => s.reportUser(userId)} title="Report this user" description="They won't know who reported them." />
     </>
   );

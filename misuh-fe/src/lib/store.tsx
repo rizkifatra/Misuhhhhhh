@@ -101,6 +101,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [notInterested, setNotInterested] = useState<Set<string>>(new Set());
   const [mutedUsers, setMutedUsers] = useState<Set<string>>(new Set());
   const [recent, setRecent] = useState<string[]>([]);
+  const [recentOwnerId, setRecentOwnerId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [devState, setDevState] = useState<DevState>("normal");
   const [failNextPost, setFailNextPost] = useState(false);
@@ -240,6 +241,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void loadMyInteractions(user?.id ?? null);
   }, [loadMyInteractions, user?.id]);
+
+  const currentUserId = user?.id;
+  useEffect(() => {
+    if (!currentUserId) {
+      setRecent([]);
+      setRecentOwnerId(null);
+      return;
+    }
+
+    const key = `misuh-recent-searches:${currentUserId}`;
+    let restored: string[] = [];
+    try {
+      const stored = window.localStorage.getItem(key);
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored);
+        if (!Array.isArray(parsed) || !parsed.every((item): item is string => typeof item === "string")) {
+          throw new Error("Stored recent searches are invalid.");
+        }
+        restored = parsed.slice(0, 10);
+      }
+    } catch (error) {
+      console.error("Could not restore recent searches.", error);
+    }
+    setRecent(restored);
+    setRecentOwnerId(currentUserId);
+  }, [currentUserId]);
+
+  useEffect(() => {
+    if (!currentUserId || recentOwnerId !== currentUserId) return;
+    try {
+      window.localStorage.setItem(`misuh-recent-searches:${currentUserId}`, JSON.stringify(recent));
+    } catch (error) {
+      console.error("Could not save recent searches.", error);
+    }
+  }, [currentUserId, recent, recentOwnerId]);
 
   const usersById = useMemo(() => {
     const map: Record<string, User> = {};

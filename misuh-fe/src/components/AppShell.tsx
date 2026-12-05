@@ -7,15 +7,18 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Composer } from "./Composer";
 import { DetailPanel } from "./DetailPanel";
 import { DevPanel } from "./DevPanel";
-import { Toasts } from "./Feedback";
+import { PrimaryButton, Toasts } from "./Feedback";
 import { GuestPanel } from "./GuestPanel";
 import { Icon, Logo } from "./Icon";
 import { MobileNav } from "./MobileNav";
+import { MobileMorePage, MobileSearchPage } from "./MobilePages";
 import { SearchBox } from "./SearchBox";
 import { SignInIntro } from "./SignInIntro";
 import { Sidebar } from "./Sidebar";
 import { useStore } from "@/lib/store";
 import { markView } from "@/lib/nav-history";
+
+const PAGE_TITLES: Record<string, string> = { "/drafts": "Draft", "/hidden": "Hidden", "/legal": "Legal" };
 
 function useIsXl() {
   const [xl, setXl] = useState(false);
@@ -81,8 +84,43 @@ function Shell({ children }: { children: React.ReactNode }) {
   const [detailBox, detailScrolls] = useOverflows<HTMLDivElement>();
   const postId = params.get("post");
   const guest = !s.user;
+  const [searchPage, setSearchPage] = useState(false);
+  const [morePage, setMorePage] = useState(false);
+  const pageTitle = guest ? null : PAGE_TITLES[pathname] ?? null;
+  const routeKey = `${pathname}?${params.toString()}`;
   // Guest on /legal (desktop): the documents stay sharp, everything else is blurred and inert (Figma 105:2054).
   const legalFocus = guest && pathname === "/legal" && isXl;
+  const guestState = useRef(s);
+  guestState.current = s;
+
+  useEffect(() => {
+    setSearchPage(false);
+    setMorePage(false);
+  }, [routeKey]);
+
+  // Give guests a short preview, then ask them to sign in as they scroll into the sixth post.
+  useEffect(() => {
+    if (!guest || pathname !== "/") return;
+    const previewCount = 6;
+    const check = () => {
+      const cards = document.querySelectorAll("#main article");
+      if (cards.length < 3) return;
+      const trigger = cards[Math.min(previewCount, cards.length - 1) - 1];
+      const frameTop = trigger.closest("[data-list-frame]")?.getBoundingClientRect().top ?? 64;
+      if (trigger.getBoundingClientRect().top <= frameTop && !guestState.current.gateOpen) {
+        guestState.current.requireAuth(() => {});
+      }
+    };
+    const options = { passive: true, capture: true } as const;
+    document.addEventListener("scroll", check, options);
+    document.addEventListener("wheel", check, options);
+    document.addEventListener("touchmove", check, options);
+    return () => {
+      document.removeEventListener("scroll", check, options);
+      document.removeEventListener("wheel", check, options);
+      document.removeEventListener("touchmove", check, options);
+    };
+  }, [guest, pathname]);
 
   // One view per page change (query changes like ?post= or ?tab= do not count).
   useEffect(() => {
@@ -128,16 +166,23 @@ function Shell({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-[4px] focus:bg-white focus:px-3 focus:py-2 focus:text-inverse">
         Skip to content
       </a>
-      {/* --mobile-nav-h: space the phone bottom nav takes (signed in only), used by tab frames to fit the screen. */}
-      <div className={`mx-auto w-full max-w-[1440px] px-4 md:px-10 ${guest ? "" : "[--mobile-nav-h:calc(57px+env(safe-area-inset-bottom))]"}`}>
+      {/* --mobile-nav-h: space the fixed phone controls take, used by full-height frames. */}
+      <div className={`mx-auto w-full max-w-[1440px] px-4 md:px-10 ${guest ? "max-md:[--mobile-nav-h:calc(76px+env(safe-area-inset-bottom))]" : "[--mobile-nav-h:calc(57px+env(safe-area-inset-bottom))]"}`}>
         {/* Fixed (not sticky) so the header never moves, including on overscroll bounce. The spacer below keeps its height in the flow. */}
         <header className="fixed inset-x-0 top-0 z-30 bg-base" inert={legalFocus}>
-          <div className="mx-auto grid h-[52px] w-full max-w-[1440px] grid-cols-[auto_1fr_auto] items-center gap-3 px-4 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:gap-5 md:px-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
+          <div className="mx-auto grid h-14 w-full max-w-[1440px] grid-cols-[44px_1fr_44px] items-center gap-3 px-4 md:h-[52px] md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:gap-5 md:px-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
+          {!guest && (
+            <div className="md:hidden">
+              <button type="button" onClick={() => setMorePage(true)} aria-haspopup="dialog" aria-label="More" className="tap -ml-2 rounded-[4px] hover:bg-surface">
+                <Icon name="chevron-down" />
+              </button>
+            </div>
+          )}
           {/* Guests on desktop see no header logo (Figma 78:8547): the brand is in the sign-in panel ("Welcome to MISUH!").
               "invisible" keeps the column, so the search stays in place, and takes the link out of the tab order. */}
           <Link
             href="/"
-            className={`flex h-11 items-center rounded-[4px] md:h-9 md:px-3 ${guest ? "xl:invisible" : ""} ${s.intro ? "invisible" : ""}`}
+            className={`flex h-11 items-center rounded-[4px] max-md:col-start-2 max-md:justify-self-center md:h-9 md:px-3 ${guest ? "xl:invisible" : ""} ${s.intro ? "invisible" : ""}`}
             aria-label="MISUH! home"
             onClick={(e) => {
               // Signed in: the logo refreshes the home feed. Guests just navigate home.
@@ -156,17 +201,26 @@ function Shell({ children }: { children: React.ReactNode }) {
           <p className="sr-only" aria-live="polite">
             {s.refreshing ? "Refreshing misuh" : ""}
           </p>
-          <Suspense>
-            <SearchBox />
-          </Suspense>
+          <div className="min-w-0 max-md:hidden">
+            <Suspense>
+              <SearchBox />
+            </Suspense>
+          </div>
           {guest && (
-            <button type="button" onClick={() => s.requireAuth(() => {})} className="h-7 rounded-[4px] bg-white px-3 font-semibold text-inverse hover:bg-ink-soft xl:hidden">
+            <button type="button" onClick={() => s.requireAuth(() => {})} className="h-7 rounded-[4px] bg-white px-3 font-semibold text-inverse hover:bg-ink-soft max-md:hidden xl:hidden">
               Sign in
             </button>
           )}
+          {!guest && (
+            <div className="col-start-3 flex items-center justify-end md:hidden">
+              <button type="button" onClick={() => setSearchPage(true)} aria-haspopup="dialog" aria-label="Search" className="tap -mr-2 rounded-[4px] hover:bg-surface">
+                <Icon name="search" />
+              </button>
+            </div>
+          )}
           </div>
         </header>
-        <div className="h-[52px]" aria-hidden="true" />
+        <div className="h-14 md:h-[52px]" aria-hidden="true" />
 
         <div className="shell-grid relative grid gap-5 pb-24 pt-3 md:grid-cols-[64px_minmax(0,600px)] md:justify-center md:pb-10 xl:grid-cols-[minmax(0,440px)_minmax(0,440px)_minmax(0,440px)]">
           {/* Column 1: navigation, or the sign-in panel for guests */}
@@ -191,7 +245,12 @@ function Shell({ children }: { children: React.ReactNode }) {
           </aside>
 
           {/* Column 2 */}
-          <main id="main" tabIndex={-1} className={`min-w-0 outline-none ${legalFocus ? "relative z-50" : ""}`}>
+          <main id="main" tabIndex={-1} className={`min-w-0 outline-none ${legalFocus ? "relative z-50" : ""} ${pageTitle ? "max-md:[--page-title-h:40px]" : ""}`}>
+            {pageTitle && (
+              <p aria-hidden="true" className="pb-4 text-[18px] font-bold leading-6 md:hidden">
+                {pageTitle}
+              </p>
+            )}
             {children}
           </main>
 
@@ -232,18 +291,24 @@ function Shell({ children }: { children: React.ReactNode }) {
       <Dialog.Root open={guest && s.gateOpen && !isXl} onOpenChange={(o) => !o && s.closeGate()}>
         <Dialog.Portal>
           <Dialog.Overlay className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-0 z-40" />
-          <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 flex justify-center rounded-t-[4px] bg-elevated px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-4 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[4px] md:p-6">
+          <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 flex justify-center rounded-t-[4px] bg-elevated px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-8 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[4px] md:p-6">
             <Dialog.Title className="sr-only">Sign in to MISUH!</Dialog.Title>
             <Dialog.Description className="sr-only">Sign in to laugh, share, save or post.</Dialog.Description>
-            <Dialog.Close className="tap absolute right-2 top-2 rounded-[4px] hover:bg-surface" aria-label="Close">
-              <Icon name="close" />
-            </Dialog.Close>
             <GuestPanel />
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
 
       {!guest && <MobileNav />}
+      {guest && (
+        <div className="fixed inset-x-0 bottom-0 z-30 bg-base px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 md:hidden">
+          <PrimaryButton onClick={() => s.requireAuth(() => {})} className="!h-11 !w-full !text-[14px]">
+            Sign in
+          </PrimaryButton>
+        </div>
+      )}
+      {!guest && <MobileSearchPage open={searchPage} onOpenChange={setSearchPage} />}
+      {!guest && <MobileMorePage open={morePage} onOpenChange={setMorePage} />}
       <Composer />
       <Toasts />
       <SignInIntro />
@@ -259,9 +324,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {s.authLoading ? (
         <main className="flex min-h-dvh items-center justify-center bg-base px-4" role="status" aria-live="polite">
           <div className="flex w-full max-w-[220px] flex-col items-center gap-4">
-            <Logo className="h-8 animate-pulse motion-reduce:animate-none" />
-            <div className="skeleton h-2 w-32 rounded-full" aria-hidden="true" />
-            <p className="text-center text-[12px] text-ink-muted">Getting your account ready…</p>
+            <Logo className="h-3 w-auto rotate-2" />
+            <div className="h-0.5 w-24 overflow-hidden rounded-full bg-line" aria-hidden="true">
+              <div className="loading-bar h-full w-1/3 rounded-full bg-white" />
+            </div>
+            <p className="text-center text-ink-muted">Loading…</p>
           </div>
         </main>
       ) : (

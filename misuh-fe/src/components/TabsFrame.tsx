@@ -30,7 +30,7 @@ export function TabsFrame({
       data-tabs-frame=""
       value={value}
       onValueChange={onValueChange}
-      className="hairline flex h-[calc(100dvh-76px-var(--mobile-nav-h,0px))] flex-col overflow-hidden break-words rounded-[4px] md:h-[calc(100dvh-76px)]"
+      className="flex h-[calc(100dvh-80px-var(--mobile-nav-h,0px)-var(--page-title-h,0px))] flex-col overflow-hidden break-words border-t-[0.5px] border-line max-md:-mx-4 md:h-[calc(100dvh-76px)] md:rounded-[4px] md:border-[0.5px]"
     >
       {header}
       <Tabs.List aria-label={label} className="hairline-b grid shrink-0" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>

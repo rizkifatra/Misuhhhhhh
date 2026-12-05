@@ -10,7 +10,14 @@ import type { Post } from "@/lib/types";
 const GUEST_POST_LIMIT = 20;//limitation unlogin user
 
 export function ListFrame({ children }: { children: React.ReactNode }) {
-  return <div className="hairline min-h-[calc(100dvh-140px)] overflow-hidden rounded-[4px]">{children}</div>;
+  return (
+    <div
+      data-list-frame=""
+      className="no-scrollbar relative h-[calc(100dvh-80px-var(--mobile-nav-h,0px)-var(--page-title-h,0px))] overflow-y-auto overscroll-contain break-words border-t-[0.5px] border-line max-md:-mx-4 md:h-[calc(100dvh-76px)] md:rounded-[4px] md:border-[0.5px]"
+    >
+      {children}
+    </div>
+  );
 }
 
 export function PostList({ posts, empty }: { posts: Post[]; empty: React.ReactNode }) {

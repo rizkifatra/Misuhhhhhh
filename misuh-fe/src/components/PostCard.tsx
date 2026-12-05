@@ -1,8 +1,7 @@
 "use client";
 
-import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useState } from "react";
+import { forwardRef, useState } from "react";
 import { Avatar, Icon } from "./Icon";
 import { ConfirmDialog, ReportDialog } from "./Dialogs";
 import { useStore } from "@/lib/store";
@@ -10,6 +9,8 @@ import { relativeTime } from "@/lib/time";
 import { ProfileLink } from "./ProfileLink";
 import type { Post } from "@/lib/types";
 import { maskSensitiveText, splitPostLinks } from "@/lib/privacy";
+import { ShareMenu } from "./ShareMenu";
+import { MoreMenu } from "./MoreMenu";
 
 function PostBody({ body }: { body: string }) {
   const displayBody = maskSensitiveText(body);
@@ -45,47 +46,40 @@ export function useOpenPost() {
   };
 }
 
-function ActionButton({ icon, activeIcon, active, count, label, onClick }: { icon: string; activeIcon: string; active: boolean; count: number; label: string; onClick: () => void }) {
+type ActionButtonProps = { icon: string; activeIcon: string; active: boolean; count: number; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>;
+
+const ActionButton = forwardRef<HTMLButtonElement, ActionButtonProps>(function ActionButton(
+  { icon, activeIcon, active, count, label, ...rest },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type="button"
-      onClick={onClick}
       aria-pressed={label === "Share" ? undefined : active}
       aria-label={`${label}${count ? `, ${count}` : ""}`}
+      {...rest}
       className="tap -mx-1.5 gap-1 rounded-[4px] px-1.5 text-ink-soft hover:bg-surface active:bg-line"
     >
       <Icon name={active ? activeIcon : icon} />
       {count > 0 && <span aria-hidden="true">{count}</span>}
     </button>
   );
-}
+});
 
 export function ActionBar({ post }: { post: Post }) {
   const s = useStore();
-  const doShare = () =>
-    s.requireAuth(async () => {
-      const url = shareUrl(post.id);
-      if (typeof navigator.share === "function") {
-        try {
-          await navigator.share({ url, text: post.body.slice(0, 80) });
-        } catch {
-          return;
-        }
-      } else {
-        try {
-          await navigator.clipboard.writeText(url);
-          s.toast("Link copied", "link");
-        } catch {
-          s.toast("Couldn't copy. Try again", "alert");
-          return;
-        }
-      }
-      s.share(post.id);
-    });
+  const safeBody = maskSensitiveText(post.body);
+  const excerpt = safeBody.length > 120 ? `${safeBody.slice(0, 117)}…` : safeBody;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 max-md:gap-5">
       <ActionButton icon="laugh" activeIcon="laugh-active" label="Laugh" active={s.has(post.id, "laugh")} count={s.count(post.id, "laugh")} onClick={() => s.toggle(post.id, "laugh")} />
-      <ActionButton icon="share" activeIcon="share-active" label="Share" active={s.has(post.id, "share")} count={s.count(post.id, "share")} onClick={doShare} />
+      <ShareMenu
+        postId={post.id}
+        url={shareUrl(post.id)}
+        text={`"${excerpt}" di MISUH!`}
+        trigger={({ onClick }) => <ActionButton icon="share" activeIcon="share-active" label="Share" active={s.has(post.id, "share")} count={s.count(post.id, "share")} onClick={onClick ?? (() => {})} />}
+      />
       <ActionButton icon="save" activeIcon="save-active" label="Save" active={s.has(post.id, "save")} count={s.count(post.id, "save")} onClick={() => s.toggle(post.id, "save")} />
     </div>
   );
@@ -116,49 +110,33 @@ export function PostMenu({ post }: { post: Post }) {
   }
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger className="tap -m-1.5 rounded-[4px] hover:bg-surface data-[state=open]:bg-surface" aria-label="More options">
-          <Icon name="dots" />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Content align="end" sideOffset={4} className="z-40 w-[220px] rounded-[4px] bg-elevated p-0 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
-            <Menu.Item className={itemCls} onSelect={copy}>
-              <span className="flex-1">Copy link</span>
-              <Icon name="link" />
-            </Menu.Item>
-            {own ? (
-              <>
-                <Menu.Item className={itemCls} onSelect={() => s.setHidden(post.id, post.status !== "hidden_by_owner")}>
-                  <span className="flex-1">{post.status === "hidden_by_owner" ? "Unhide" : "Hide"}</span>
-                  <Icon name={post.status === "hidden_by_owner" ? "eye" : "eye-off"} />
-                </Menu.Item>
-                <Menu.Item className={`${itemCls} text-ink-muted`} onSelect={() => setConfirm(true)}>
-                  <span className="flex-1">Delete</span>
-                  <Icon name="trash" />
-                </Menu.Item>
-              </>
-            ) : (
-              <>
-                {s.notInterested.has(post.id) ? (
-                  <Menu.Item className={itemCls} onSelect={() => s.undoNotInterested(post.id)}>
-                    <span className="flex-1">Unhide</span>
-                    <Icon name="eye" />
-                  </Menu.Item>
-                ) : (
-                  <Menu.Item className={itemCls} onSelect={() => s.markNotInterested(post.id)}>
-                    <span className="flex-1">Not interested</span>
-                    <Icon name="eye-off" />
-                  </Menu.Item>
-                )}
-                <Menu.Item className={itemCls} onSelect={() => s.requireAuth(() => setReport(true))}>
-                  <span className="flex-1">Report</span>
-                  <Icon name="flag" />
-                </Menu.Item>
-              </>
-            )}
-          </Menu.Content>
-        </Menu.Portal>
-      </Menu.Root>
+      <MoreMenu
+        label="More options"
+        triggerClassName="tap -m-1.5 rounded-[4px] hover:bg-surface"
+        groups={
+          own
+            ? [
+                [{ label: "Copy link", icon: "link", onSelect: copy }],
+                [
+                  {
+                    label: post.status === "hidden_by_owner" ? "Unhide" : "Hide",
+                    icon: post.status === "hidden_by_owner" ? "eye" : "eye-off",
+                    onSelect: () => s.setHidden(post.id, post.status !== "hidden_by_owner"),
+                  },
+                  { label: "Delete", icon: "trash", muted: true, onSelect: () => setConfirm(true) },
+                ],
+              ]
+            : [
+                [{ label: "Copy link", icon: "link", onSelect: copy }],
+                [
+                  s.notInterested.has(post.id)
+                    ? { label: "Unhide", icon: "eye", onSelect: () => s.undoNotInterested(post.id) }
+                    : { label: "Not interested", icon: "eye-off", onSelect: () => s.markNotInterested(post.id) },
+                ],
+                [{ label: "Report", icon: "flag", onSelect: () => s.requireAuth(() => setReport(true)) }],
+              ]
+        }
+      />
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
@@ -185,7 +163,7 @@ export function PostCard({ post, expanded = false, selected = false, onClose }: 
   const author = s.usersById[post.authorId];
   const isMe = post.authorId === s.user?.id;
   return (
-    <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3 p-3 ${selected ? "bg-surface" : ""}`}>
+    <article aria-labelledby={`a-${post.id}`} className={`flex items-start gap-3 p-3 max-md:px-4 max-md:py-4 ${selected ? "bg-surface" : ""}`}>
       <ProfileLink userId={post.authorId} hiddenFromAT className="shrink-0 rounded-full">
         <Avatar seed={author?.username} />
       </ProfileLink>

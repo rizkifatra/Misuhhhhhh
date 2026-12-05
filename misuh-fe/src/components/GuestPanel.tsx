@@ -67,7 +67,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
   if (s.pendingEmail && s.pendingEmail !== "google") {
     return (
       <form
-        className="flex w-[220px] max-w-full flex-col gap-10"
+        className="flex w-[220px] max-w-full flex-col gap-10 max-md:w-full max-md:gap-6"
         onSubmit={(e) => {
           e.preventDefault();
           if (!/^\d{6}$/.test(s.emailCode)) {
@@ -102,7 +102,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
               s.setEmailCode(e.target.value.replace(/\D/g, ""));
               setError("");
             }}
-            className="h-7 rounded-[4px] bg-surface px-3 tracking-[0.3em] text-ink placeholder:tracking-normal placeholder:text-ink-muted"
+            className="h-7 rounded-[4px] bg-surface px-3 tracking-[0.3em] text-ink placeholder:tracking-normal placeholder:text-ink-muted max-md:h-11 max-md:text-[16px]"
             placeholder="123456"
           />
           <p id="otp-error" role="alert" className="text-[#ff8a80]">
@@ -110,12 +110,13 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
           </p>
         </div>
         <div className="flex flex-col gap-3">
-          <PrimaryButton type="submit" disabled={busy}>
+          <PrimaryButton type="submit" disabled={busy} className="max-md:!w-full">
             {busy ? "Signing in…" : "Verify code"}
           </PrimaryButton>
           <GhostButton
             type="button"
             disabled={busy || cooldownSeconds > 0}
+            className="max-md:!w-full"
             onClick={() => {
               if (s.pendingEmail) void requestEmailCode(s.pendingEmail);
             }}
@@ -124,6 +125,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
           </GhostButton>
           <GhostButton
             type="button"
+            className="max-md:!w-full"
             onClick={() => {
               s.cancelEmail();
               s.setEmailCode("");
@@ -139,7 +141,7 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
 
   return (
     <form
-      className="flex w-[220px] max-w-full flex-col gap-10"
+      className="flex w-[220px] max-w-full flex-col gap-10 max-md:w-full max-md:gap-6"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -151,8 +153,8 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
         void requestEmailCode(email);
       }}
     >
-      <div className="flex flex-col gap-1">
-        <h2 className="flex items-center gap-1.5 font-semibold">
+      <div className="flex flex-col gap-1 max-md:text-center">
+        <h2 className="flex items-center gap-1.5 font-semibold max-md:justify-center">
           Welcome to <Logo data-brand-logo="" className="h-[10px] w-auto rotate-2" />
         </h2>
         <p>Let your thoughts out, without worrying what others think.</p>
@@ -174,20 +176,21 @@ export function GuestPanel({ onDone }: { onDone?: () => void }) {
             setError("");
           }}
           placeholder="nama@email.com"
-          className="h-7 rounded-[4px] bg-surface px-3 text-ink placeholder:text-ink-muted"
+          className="h-7 rounded-[4px] bg-surface px-3 text-ink placeholder:text-ink-muted max-md:h-11 max-md:text-[16px]"
         />
         <p id="email-error" role="alert" className="text-[#ff8a80]">
           {error}
         </p>
       </div>
       <div className="flex flex-col gap-3">
-        <PrimaryButton type="submit" disabled={busy || cooldownSeconds > 0}>
+        <PrimaryButton type="submit" disabled={busy || cooldownSeconds > 0} className="max-md:!w-full">
           <Icon name="mail" />
           {busy ? "Sending code…" : cooldownSeconds > 0 ? `Try again in ${cooldownSeconds}s` : "Continue with email"}
         </PrimaryButton>
         <GhostButton
           type="button"
           disabled={busy}
+          className="max-md:!w-full"
           onClick={() => void s.startGoogleSignIn()}
         >
           <Icon name="google" />

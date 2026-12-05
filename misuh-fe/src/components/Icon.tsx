@@ -11,7 +11,7 @@ export function Avatar({ seed = "" }: { seed?: string }) {
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const n = (h % AVATAR_COUNT) + 1;
-  return <img src={`/avatars/avatar-${n}.svg`} width={20} height={20} alt="" aria-hidden="true" className="shrink-0" draggable={false} />;
+  return <img src={`/avatars/avatar-${n}.svg`} width={20} height={20} alt="" aria-hidden="true" className="avatar shrink-0" draggable={false} />;
 }
 
 export function Logo({ className = "", ...rest }: { className?: string; "data-brand-logo"?: string }) {

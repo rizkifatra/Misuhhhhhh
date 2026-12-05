@@ -42,7 +42,7 @@ export function Composer() {
       <Dialog.Root open={s.composer.open && !askDraft} onOpenChange={(o) => !o && requestClose()}>
         <Dialog.Portal>
           <Dialog.Overlay className="backdrop-blur-[12px] bg-base/20 motion-reduce:backdrop-blur-none motion-reduce:bg-base/85 fixed inset-0 z-40" />
-          <Dialog.Content className="fixed inset-0 z-50 flex flex-col gap-3 bg-elevated p-3 md:inset-auto md:left-1/2 md:top-1/2 md:w-[439px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[4px]">
+          <Dialog.Content className="fixed inset-0 z-50 flex flex-col gap-3 bg-base p-3 md:inset-auto md:bg-elevated md:left-1/2 md:top-1/2 md:w-[439px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[4px]">
             <div className="flex items-center gap-3">
               <span className="size-5" aria-hidden="true" />
               <Dialog.Title className="flex-1 text-center font-semibold">New misuh</Dialog.Title>
@@ -52,7 +52,8 @@ export function Composer() {
             </div>
             <Dialog.Description className="sr-only">Write a misuh. It is public and shown under your pseudonym.</Dialog.Description>
             <form
-              className="flex flex-1 items-start gap-3 border-t-[0.5px] border-line pt-3"
+              id="composer-form"
+              className="flex min-h-0 flex-1 items-start gap-3 border-t-[0.5px] border-line pt-3 md:pb-7"
               onSubmit={(e) => {
                 e.preventDefault();
                 submit();
@@ -89,12 +90,18 @@ export function Composer() {
                     {over ? ERRORS.too_long : error ? ERRORS[error] : ""}
                   </p>
                 </div>
-                <PrimaryButton type="submit" disabled={empty || over}>
+                <PrimaryButton type="submit" disabled={empty || over} className="max-md:hidden">
                   <Icon name="plus" />
                   New misuh
                 </PrimaryButton>
               </div>
             </form>
+            <div className="-mx-3 -mb-3 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-4 md:hidden">
+              <PrimaryButton type="submit" form="composer-form" disabled={empty || over} className="!w-full">
+                <Icon name="plus" />
+                New misuh
+              </PrimaryButton>
+            </div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
